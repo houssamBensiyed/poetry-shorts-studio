@@ -1,0 +1,30 @@
+{
+  "title": "The Shell",
+  "narrator": "male",
+  "social_caption": "For a second, I heard my grandfather breathe.",
+  "scenes": [
+    {
+      "voice": "Grandad kept a seashell beside the telephone.",
+      "content": "A large rose cream spiral conch shell on a weathered wooden shelf beside a dark green rotary telephone in a cottage. Through a small window the bay is dull blue-grey."
+    },
+    {
+      "voice": "Every Sunday he made me listen to the sea.",
+      "content": "In a seaside cottage an old clean-shaven man with silver hair and a navy fisherman sweater holds a pale pink conch to the ear of a little auburn-haired boy in a red jumper. The child closes his eyes."
+    },
+    {
+      "voice": "Today my little boy held it to my ear.",
+      "content": "The boy grown into a young father with auburn hair and a navy jumper, seated beside a window. His little son in a red sweater offers a pale rose conch up to his father's ear. Tender close-up."
+    },
+    {
+      "voice": "For a second, I heard my grandfather breathe.",
+      "content": "On a windswept headland seen from behind, the memory of the silver-haired old man in a dark navy sweater standing at the edge of a broad blue-grey sea, long white waves below, soft cloud and a gull."
+    }
+  ],
+  "image_prompts": [
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: A large rose cream spiral conch shell on a weathered wooden shelf beside a dark green rotary telephone in a cottage. Through a small window the bay is dull blue-grey. RIGHT HALF: In a seaside cottage an old clean-shaven man with silver hair and a navy fisherman sweater holds a pale pink conch to the ear of a little auburn-haired boy in a red jumper. The child closes his eyes.",
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: The boy grown into a young father with auburn hair and a navy jumper, seated beside a window. His little son in a red sweater offers a pale rose conch up to his father's ear. Tender close-up. RIGHT HALF: On a windswept headland seen from behind, the memory of the silver-haired old man in a dark navy sweater standing at the edge of a broad blue-grey sea, long white waves below, soft cloud and a gull."
+  ],
+  "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
+  "style": "../reel/style.json",
+  "reference": "../reel/lighting.jpg"
+}

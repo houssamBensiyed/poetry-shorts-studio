@@ -1,0 +1,30 @@
+{
+  "title": "Two Trees",
+  "narrator": "male",
+  "social_caption": "Who gets the summer between those two trees?",
+  "scenes": [
+    {
+      "voice": "My brother moved out on a Sunday.",
+      "content": "Two adult brothers with dark curly hair, one in a rust jumper and one in blue, stand on the step of a modest red brick family house with a half-packed brown cardboard box. Late summer."
+    },
+    {
+      "voice": "We divided the books, the records, even the mugs.",
+      "content": "Close detail of a pair of young men's hands, rust and blue sleeves, packing two mismatched mugs, plain books and vinyl records into separate open boxes on a pine floor. Blank spines."
+    },
+    {
+      "voice": "Only the garden gave us trouble.",
+      "content": "Two grown brothers with dark curls, rust and blue jumpers, shoulders side by side, silhouetted in a kitchen doorway looking into their small sunlit back garden."
+    },
+    {
+      "voice": "Who gets the summer between those two trees?",
+      "content": "Two boys in blue and russet shirts playing football in a shaft of afternoon sunlight in a back garden. Two widely spaced old apple trees serve as goal posts. A worn leather football in the air, dark leaves frame the top."
+    }
+  ],
+  "image_prompts": [
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: Two adult brothers with dark curly hair, one in a rust jumper and one in blue, stand on the step of a modest red brick family house with a half-packed brown cardboard box. Late summer. RIGHT HALF: Close detail of a pair of young men's hands, rust and blue sleeves, packing two mismatched mugs, plain books and vinyl records into separate open boxes on a pine floor. Blank spines.",
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: Two grown brothers with dark curls, rust and blue jumpers, shoulders side by side, silhouetted in a kitchen doorway looking into their small sunlit back garden. RIGHT HALF: Two boys in blue and russet shirts playing football in a shaft of afternoon sunlight in a back garden. Two widely spaced old apple trees serve as goal posts. A worn leather football in the air, dark leaves frame the top."
+  ],
+  "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
+  "style": "../reel/style.json",
+  "reference": "../reel/lighting.jpg"
+}

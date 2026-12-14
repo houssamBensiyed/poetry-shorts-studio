@@ -5,22 +5,24 @@ import re
 import subprocess
 import wave
 
-from .common import decode, post, save, scenes
+from .common import decode, post, read, save, scenes
 
 MODEL = "gemini-3.8-flash-tts"
-VOICE = "Algenib"
+PROFILES = {
+    "male": ("en-gb-storyteller-1", "A young man in his twenties with a gentle Bristol accent. "
+             "Keep the voice youthful, smooth and quietly charming, with a hint of a smile."),
+    "female": ("en-gb-commercial-9", "A young woman in her twenties with a soft southern English accent. "
+               "Warm, intimate and quietly expressive, speaking from her own experience."),
+}
 DIRECTION = (
-    "Read as a mature male storyteller confiding a memory to one person. "
-    "Use a low, warm, slightly grainy chest voice, quiet and close to the microphone. "
-    "Natural conversational English, about 125 words per minute. "
-    "Keep the pitch range narrow. Let ordinary details sound almost casual. "
-    "Give each thought one gentle stress and a soft downward ending. "
-    "Leave a little air between thoughts. Let the final sentence slow down and "
-    "settle into silence. Hold back the emotion. Avoid a theatrical or sales cadence."
+    "Speak softly and clearly, as if telling a close friend a memory. "
+    "Keep a natural British rhythm, about 125 words per minute. "
+    "Give ordinary details room to land. Connect the lines without long gaps. "
+    "Let the last thought fall away gently. Avoid a theatrical or sales cadence."
 )
 
 
-def synthesize(lines, voice=VOICE, direction=DIRECTION):
+def synthesize(lines, voice, direction):
     transcript = "\n".join(lines)
     if len(lines) > 1:
         transcript = "\n".join(lines[:-1]) + "\n<short pause> " + lines[-1]
@@ -103,8 +105,12 @@ def split_recording(recording, lines, timings, out):
 def run(job, out):
     lines = [scene["voice"] for scene in scenes(job)]
     decoder, tokens = aligner(lines)
-    voice = os.getenv("GEMINI_VOICE", VOICE)
-    direction = os.getenv("GEMINI_DIRECTION", DIRECTION)
+    narrator = read(job / "script/script.json").get("narrator", "male")
+    if narrator not in PROFILES:
+        raise ValueError("Use male or female for the script narrator")
+    default_voice, character = PROFILES[narrator]
+    voice = os.getenv("GEMINI_VOICE", default_voice)
+    direction = os.getenv("GEMINI_DIRECTION", character + " " + DIRECTION)
     recording = synthesize(lines, voice, direction)
     split_recording(recording, lines, align(recording, decoder, tokens), out)
     save(out / "performance.json", {"model": MODEL, "voice": voice, "direction": direction})

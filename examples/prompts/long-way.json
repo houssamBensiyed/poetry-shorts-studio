@@ -1,0 +1,30 @@
+{
+  "title": "The Long Way",
+  "narrator": "male",
+  "social_caption": "I never told her I lived above that bus stop.",
+  "scenes": [
+    {
+      "voice": "I knew she liked me when she missed her bus.",
+      "content": "A young man with tousled brown hair in a navy peacoat watches a young woman, dark bob and red wool coat, turn away smiling as a red bus leaves a rain-wet English town square. Their profiles fill the foreground."
+    },
+    {
+      "voice": "We walked the long way home in the rain.",
+      "content": "Rear view. The same young man in navy and the young woman in red walk close together beneath one dark umbrella down a winding lane at blue dusk, a few cosy windows reflected in puddles."
+    },
+    {
+      "voice": "Years later, she told me she'd done it on purpose.",
+      "content": "Close profile of the dark bobbed woman, now in a dark red jumper, stifling a laugh over a teacup, his navy shoulder in the foreground, soft window light."
+    },
+    {
+      "voice": "I never told her I lived above that bus stop.",
+      "content": "Street view of the young man leaning on the sill of a warmly lit first-floor window in a brick house directly over the little bus shelter. A red double-decker just entering the bottom of the image. All surfaces blank."
+    }
+  ],
+  "image_prompts": [
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: A young man with tousled brown hair in a navy peacoat watches a young woman, dark bob and red wool coat, turn away smiling as a red bus leaves a rain-wet English town square. Their profiles fill the foreground. RIGHT HALF: Rear view. The same young man in navy and the young woman in red walk close together beneath one dark umbrella down a winding lane at blue dusk, a few cosy windows reflected in puddles.",
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: Close profile of the dark bobbed woman, now in a dark red jumper, stifling a laugh over a teacup, his navy shoulder in the foreground, soft window light. RIGHT HALF: Street view of the young man leaning on the sill of a warmly lit first-floor window in a brick house directly over the little bus shelter. A red double-decker just entering the bottom of the image. All surfaces blank."
+  ],
+  "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
+  "style": "../reel/style.json",
+  "reference": "../reel/lighting.jpg"
+}

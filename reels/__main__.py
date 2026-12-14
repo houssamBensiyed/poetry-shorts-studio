@@ -23,6 +23,7 @@ def main():
     provider.add_argument("--adapter", help="Path to a voice provider executable")
     provider.add_argument("--gemini", action="store_true", help="Gemini 3.8 Flash TTS with English word alignment")
     renderer = stages.add_parser("render")
+    renderer.add_argument("--music", type=Path, help="Background music under the narration")
     renderer.add_argument("--handle", default=os.getenv("CHANNEL_HANDLE"), help="Small channel name shown below the captions")
     renderer.add_argument("--film-overlay", type=Path, help="Film texture video to loop beneath captions")
     renderer.add_argument("--overlay-opacity", type=float, default=0.25)
@@ -57,7 +58,8 @@ def main():
                 else:
                     voice.run(job, out, args.adapter)
             else:
-                render.run(job, out, args.captions, args.film_overlay, args.overlay_opacity, args.overlay_mode, args.handle)
+                render.run(job, out, args.captions, args.film_overlay, args.overlay_opacity, args.overlay_mode,
+                           args.handle, args.music)
             os.rename(out, target)
         finally:
             if out.exists():

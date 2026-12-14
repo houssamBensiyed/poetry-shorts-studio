@@ -1,0 +1,30 @@
+{
+  "title": "The Blue Stitch",
+  "narrator": "female",
+  "social_caption": "I got married with a little piece of sky at my feet.",
+  "scenes": [
+    {
+      "voice": "Mum left one blue stitch in the hem of my wedding dress.",
+      "content": "A young bride with chestnut hair pinned up in a plain ivory dress is bent over in a sewing room studying the bottom of her skirt, a spool of sky-blue cotton on a dark worktable."
+    },
+    {
+      "voice": "I reached for the scissors.",
+      "content": "Close still life of ivory fabric with a single tiny sky-blue thread. A young woman's fingertips reach for small silver sewing scissors on the worktable. Warm light and deep shadows."
+    },
+    {
+      "voice": "That's where your dad held the hem, she said.",
+      "content": "An older seamstress in a faded navy dress, short grey hair, looks tenderly up at her grown daughter in her wedding dress from a stool. Her old hand touches the ivory fabric."
+    },
+    {
+      "voice": "I got married with a little piece of sky at my feet.",
+      "content": "Low close view of the hem of a flowing ivory wedding gown and pearl shoes on stone chapel steps. One thin blue stitch in the hem. A glimpse of blue sky and pale flowers behind."
+    }
+  ],
+  "image_prompts": [
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: A young bride with chestnut hair pinned up in a plain ivory dress is bent over in a sewing room studying the bottom of her skirt, a spool of sky-blue cotton on a dark worktable. RIGHT HALF: Close still life of ivory fabric with a single tiny sky-blue thread. A young woman's fingertips reach for small silver sewing scissors on the worktable. Warm light and deep shadows.",
+    "Paint two independent full-bleed vertical illustrations SIDE BY SIDE as a single wide image with overall aspect ratio 9:8. Each half must be 9:16. The division is EXACTLY at 50% of the width, no margin, gutter or dividing line. Nothing crosses between the two halves. These are separate shots from the same story. Keep the subject identities consistent. Use the attached painting for technique, with the following fixed art direction for EACH half. Follow the attached paintings closely in the way the artist simplifies human figures, the rhythm of negative space, and the cool dark palette. A vintage narrative color plate painted directly in opaque gouache, viewed as a softly printed reproduction. Large quiet two-tone masses. Form the silhouettes by meeting patches of matte pigment with gently irregular edges. NO continuous outlines or dark strokes tracing edges, no vector curves, digital cel shading or airbrushed gradients. Let forms merge in shadow. Faces in softly luminous muted rose and warm ochre, simplified profiles with just a few dabs indicating lids, nose and mouth. Quiet attentive expressions. No glossy skin. Reserve thin drybrush marks for a few folds and wisps of hair. Sparse detail, shadows of plum-black and indigo, muted reds and greens, pale grey-white highlights, flat perspective. Let broad strokes barely show; no added grit or noise filter. Keep the main gesture within the central 9:16 crop. Only the painting, without text, letters, signs, numbers, watermark, signature or border. LEFT HALF: An older seamstress in a faded navy dress, short grey hair, looks tenderly up at her grown daughter in her wedding dress from a stool. Her old hand touches the ivory fabric. RIGHT HALF: Low close view of the hem of a flowing ivory wedding gown and pearl shoes on stone chapel steps. One thin blue stitch in the hem. A glimpse of blue sky and pale flowers behind."
+  ],
+  "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
+  "style": "../reel/style.json",
+  "reference": "../reel/lighting.jpg"
+}
