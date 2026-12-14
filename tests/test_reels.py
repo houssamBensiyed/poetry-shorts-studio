@@ -21,7 +21,7 @@ class ReelTests(unittest.TestCase):
             (self.job / subdir).mkdir()
 
     def test_narrator(self):
-        for choice, voice in (("male", "en-gb-advisor-10"), ("female", "en-gb-commercial-9")):
+        for choice, voice in (("male", "en-gb-concierge-1"), ("female", "en-gb-commercial-9")):
             script = {"narrator": choice, "scenes": [{"voice": "Hello", "content": "A garden"}]}
             save(self.job / "script/script.json", script)
             with self.subTest(choice=choice), patch.dict(os.environ, clear=True), \
@@ -30,7 +30,29 @@ class ReelTests(unittest.TestCase):
                 with self.assertRaises(InterruptedError):
                     gemini.run(self.job, self.job / "voice")
                 self.assertEqual(speech.call_args.args[1], voice)
-                self.assertIn("British", speech.call_args.args[2])
+                self.assertIn("spoken poetry" if choice == "male" else "British woman", speech.call_args.args[2])
+
+    def test_speech_pauses_stay_out_of_captions(self):
+        scene = {"voice": "The books, the records, even the mugs.",
+                 "speech_pauses": {"the records,": "linger", "books,": "short"}}
+        lines = [gemini.reading_line(scene), "Only the garden."]
+        self.assertEqual(gemini.transcript_for(lines),
+                         "The books, <short pause> the records, ... even the mugs.\n<short pause> Only the garden.")
+        self.assertEqual(scene["voice"], "The books, the records, even the mugs.")
+        for marks in ({"missing": "short"}, {"the": "short"}, {"mugs.": "short"},
+                      {"books,": "whisper"}, {"The books,": "short", "books,": "linger"}):
+            with self.subTest(marks=marks), self.assertRaises(ValueError):
+                gemini.reading_line(dict(scene, speech_pauses=marks))
+
+    def test_voice_balance_preserves_timing(self):
+        raw = self.job / "raw.wav"
+        with wave.open(str(raw), "wb") as source:
+            source.setparams((1, 2, 24000, 0, "NONE", ""))
+            source.writeframes(bytes(2 * 12345))
+        out = self.job / "balanced.wav"
+        out.write_bytes(gemini.balance_poetry_voice(raw.read_bytes()))
+        with wave.open(str(out)) as voice:
+            self.assertEqual((voice.getframerate(), voice.getnframes()), (24000, 12345))
 
     def test_piano_and_performance(self):
         job = {"narrator": "female", "social_caption": "The window", "piano_cue": "lamplight",

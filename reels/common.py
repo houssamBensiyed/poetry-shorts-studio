@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -44,3 +45,19 @@ def scenes(job):
             if not isinstance(scene[key], str) or not scene[key].strip():
                 raise ValueError(f"Each scene needs {key}")
     return items
+
+
+def pause_marks(scene):
+    """Map unique text anchors to character offsets in the original narration."""
+    pauses = scene.get("speech_pauses", {})
+    if not isinstance(pauses, dict):
+        raise ValueError("speech_pauses must map phrases to short or linger")
+    marks = {}
+    for phrase, kind in pauses.items():
+        if not phrase.strip() or kind not in ("short", "linger"):
+            raise ValueError("Use a nonempty phrase and a short or linger pause")
+        matches = list(re.finditer(r"(?<!\S)" + re.escape(phrase) + r"(?=\s)", scene["voice"].strip()))
+        if len(matches) != 1 or matches[0].end() in marks:
+            raise ValueError(f"Pause needs one unique phrase inside the line: {phrase}")
+        marks[matches[0].end()] = kind
+    return marks

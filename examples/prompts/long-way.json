@@ -5,19 +5,31 @@
   "scenes": [
     {
       "voice": "I knew she liked me when she missed her bus.",
-      "content": "A young man with tousled brown hair in a navy peacoat watches a young woman, dark bob and red wool coat, turn away smiling as a red bus leaves a rain-wet English town square. Their profiles fill the foreground."
+      "content": "A young man with tousled brown hair in a navy peacoat watches a young woman, dark bob and red wool coat, turn away smiling as a red bus leaves a rain-wet English town square. Their profiles fill the foreground.",
+      "speech_pauses": {
+        "liked me": "linger"
+      }
     },
     {
       "voice": "We walked the long way home in the rain.",
-      "content": "Rear view. The same young man in navy and the young woman in red walk close together beneath one dark umbrella down a winding lane at blue dusk, a few cosy windows reflected in puddles."
+      "content": "Rear view. The same young man in navy and the young woman in red walk close together beneath one dark umbrella down a winding lane at blue dusk, a few cosy windows reflected in puddles.",
+      "speech_pauses": {
+        "way home": "linger"
+      }
     },
     {
       "voice": "Years later, she told me she'd done it on purpose.",
-      "content": "Close profile of the dark bobbed woman, now in a dark red jumper, stifling a laugh over a teacup, his navy shoulder in the foreground, soft window light."
+      "content": "Close profile of the dark bobbed woman, now in a dark red jumper, stifling a laugh over a teacup, his navy shoulder in the foreground, soft window light.",
+      "speech_pauses": {
+        "Years later,": "linger"
+      }
     },
     {
       "voice": "I never told her I lived above that bus stop.",
-      "content": "Street view of the young man leaning on the sill of a warmly lit first-floor window in a brick house directly over the little bus shelter. A red double-decker just entering the bottom of the image. All surfaces blank."
+      "content": "Street view of the young man leaning on the sill of a warmly lit first-floor window in a brick house directly over the little bus shelter. A red double-decker just entering the bottom of the image. All surfaces blank.",
+      "speech_pauses": {
+        "told her": "linger"
+      }
     }
   ],
   "image_prompts": [
@@ -27,6 +39,6 @@
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
   "reference": "../reel/lighting.jpg",
-  "performance_direction": "You're finally admitting a secret. A dry confidence on 'I knew'. Dwell on 'long way', as though you can smell that rain. Let a little amusement break through on 'on purpose'. Beat. Confess 'I never told her' with affectionate embarrassment. Land gently and clearly on 'above that bus stop'.",
+  "performance_direction": "A secret pleasure in missing that bus. Linger on 'long way'. Let the memory of the rain hang there. Smile inwardly when you say 'on purpose'. Savour every word of the final confession, in one slow descending breath.",
   "piano_cue": "rain-waltz"
 }

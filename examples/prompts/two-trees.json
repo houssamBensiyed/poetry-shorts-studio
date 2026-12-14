@@ -9,7 +9,11 @@
     },
     {
       "voice": "We divided the books, the records, even the mugs.",
-      "content": "Close detail of a pair of young men's hands, rust and blue sleeves, packing two mismatched mugs, plain books and vinyl records into separate open boxes on a pine floor. Blank spines."
+      "content": "Close detail of a pair of young men's hands, rust and blue sleeves, packing two mismatched mugs, plain books and vinyl records into separate open boxes on a pine floor. Blank spines.",
+      "speech_pauses": {
+        "the books,": "short",
+        "the records,": "short"
+      }
     },
     {
       "voice": "Only the garden gave us trouble.",
@@ -17,7 +21,10 @@
     },
     {
       "voice": "Who gets the summer between those two trees?",
-      "content": "Two boys in blue and russet shirts playing football in a shaft of afternoon sunlight in a back garden. Two widely spaced old apple trees serve as goal posts. A worn leather football in the air, dark leaves frame the top."
+      "content": "Two boys in blue and russet shirts playing football in a shaft of afternoon sunlight in a back garden. Two widely spaced old apple trees serve as goal posts. A worn leather football in the air, dark leaves frame the top.",
+      "speech_pauses": {
+        "summer": "linger"
+      }
     }
   ],
   "image_prompts": [
@@ -27,6 +34,6 @@
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
   "reference": "../reel/lighting.jpg",
-  "performance_direction": "At first it is just moving day. Count off the things you divided in a dry, practical rhythm. A hint of humour on 'even the mugs'. Then you look outside and realise your childhood is over. Slow down on 'garden'. Ask your brother the last question for real. Lean into 'summer' and let 'two trees' fall quietly.",
+  "performance_direction": "A flicker of fondness on 'even the mugs'. Pause at the memory of the garden. Let 'summer' glow, then let the question fall quietly away.",
   "piano_cue": "august"
 }

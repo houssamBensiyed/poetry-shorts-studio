@@ -9,7 +9,10 @@
     },
     {
       "voice": "Every Sunday he made me listen to the sea.",
-      "content": "In a seaside cottage an old clean-shaven man with silver hair and a navy fisherman sweater holds a pale pink conch to the ear of a little auburn-haired boy in a red jumper. The child closes his eyes."
+      "content": "In a seaside cottage an old clean-shaven man with silver hair and a navy fisherman sweater holds a pale pink conch to the ear of a little auburn-haired boy in a red jumper. The child closes his eyes.",
+      "speech_pauses": {
+        "Every Sunday": "linger"
+      }
     },
     {
       "voice": "Today my little boy held it to my ear.",
@@ -17,7 +20,10 @@
     },
     {
       "voice": "For a second, I heard my grandfather breathe.",
-      "content": "On a windswept headland seen from behind, the memory of the silver-haired old man in a dark navy sweater standing at the edge of a broad blue-grey sea, long white waves below, soft cloud and a gull."
+      "content": "On a windswept headland seen from behind, the memory of the silver-haired old man in a dark navy sweater standing at the edge of a broad blue-grey sea, long white waves below, soft cloud and a gull.",
+      "speech_pauses": {
+        "For a second,": "linger"
+      }
     }
   ],
   "image_prompts": [
@@ -27,6 +33,6 @@
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
   "reference": "../reel/lighting.jpg",
-  "performance_direction": "You are remembering Grandad with uncomplicated fondness. Give 'every Sunday' the familiar rhythm of a ritual. Warm up at 'my little boy'. The memory takes you by surprise. Catch a breath before 'for a second'. Let the weight fall on 'grandfather', then release 'breathe' clearly with contained grief.",
+  "performance_direction": "A familiar warmth on 'every Sunday'. Your son brings the memory back all at once. Leave a little air before 'I heard'. Let 'grandfather' carry the ache and land gently on 'breathe'.",
   "piano_cue": "low-tide"
 }

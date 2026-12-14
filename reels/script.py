@@ -1,17 +1,23 @@
 import json
 import os
-from .common import openai, save
+from .common import openai, pause_marks, save
 from .piano import library
 
 
 def run(brief, out, exclude_cues=()):
     direction = """Write a short vertical reel for the supplied audience and duration.
 Open with a specific curiosity hook, build through distinct visual beats, then pay off
-the opening promise. Speak naturally. Omit invented facts, statistics and filler.
+the opening promise. Write for the ear. Omit invented facts, statistics and filler.
 Return JSON with title, social_caption, narrator, performance_direction, piano_cue and scenes.
 Write short, specific performance_direction for an actor. Describe the initial emotion,
 the thought that changes it, one word or phrase to stress, the pause and the feeling
 to hold back at the end. Keep all acting directions out of the spoken lines.
+For male poetry, allow around 100 spoken words per minute. Use literary phrasing and
+one clear image per breath. Write brief acting notes about this poem's emotional turn.
+For a deliberate beat inside a spoken line you may add speech_pauses to its scene.
+Map a unique exact phrase (including punctuation) to "short" for a distinct pause or
+"linger" for a slight hesitation. Example: {"voice":"The books, the records.",
+"speech_pauses":{"books,":"short"}}. Leave most lines unmarked. Never mark a line ending.
 Choose one piano_cue ID from the library for this emotional arc. Respect cue exclusions in the brief.
 Set narrator to "female" when the protagonist is a woman or girl and "male" otherwise.
 Follow explicit casting choices in the brief. Spell out numbers for speech. Each scene has voice (exact spoken
@@ -42,4 +48,5 @@ to the art director. Keep each beat to one short spoken sentence."""
     for scene in script["scenes"]:
         if not all(isinstance(scene.get(k), str) and scene[k].strip() for k in ("voice", "content")):
             raise ValueError("Incomplete scene")
+        pause_marks(scene)
     save(out / "script.json", script)

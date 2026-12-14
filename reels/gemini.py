@@ -5,23 +5,30 @@ import re
 import subprocess
 import wave
 
-from .common import decode, post, read, save, scenes
+from .common import decode, pause_marks, post, read, save, scenes
 
 MODEL = "gemini-3.8-flash-tts"
+POETRY_VOICE = "en-gb-concierge-1"
 PROFILES = {
-    "male": ("en-gb-advisor-10", "British man around 28. Natural Bristol English. "
-             "Use a grounded mid-low speaking register with clear consonants, light chest resonance "
-             "and a little grain. Keep your normal speaking volume. No whisper, forced bass or growl."),
-    "female": ("en-gb-commercial-9", "British woman in her twenties. Natural southern English. "
-               "Use a warm, clear, supported speaking voice, with a little texture when the memory catches you."),
+    "male": (
+        POETRY_VOICE,
+        "Intimate, low-register spoken poetry for one listener at night. "
+        "A clear resonant voice, mellow with a trace of huskiness. Read slowly and legato. "
+        "Stretch the stressed vowel, then let each short phrase drift down in pitch. "
+        "A small silence between images. Keep the feeling just beneath the surface.",
+    ),
+    "female": (
+        "en-gb-commercial-9",
+        "British woman in her twenties. Natural southern English. "
+        "Use a warm, clear, supported speaking voice, with a little texture when the memory catches you. "
+        "Confide a real memory to one person close to the microphone. "
+        "Speak in conversational British English at about 125 words per minute. "
+        "Start matter-of-factly. Give each thought one honest stress and a falling end. "
+        "Leave a breath at the emotional turn. Slow the last line and let the final word settle. "
+        "Hold back the feeling so it comes through the timing. Avoid sing-song verse and advertising cadence.",
+    ),
 }
-DIRECTION = (
-    "Confide a real memory to one person close to the microphone. "
-    "Speak in conversational British English at about 125 words per minute. "
-    "Start matter-of-factly. Give each thought one honest stress and a falling end. "
-    "Leave a breath at the emotional turn. Slow the last line and let the final word settle. "
-    "Hold back the feeling so it comes through the timing. Avoid sing-song verse and advertising cadence."
-)
+PAUSES = {"short": "<short pause>", "linger": "..."}
 
 
 def performance(script):
@@ -30,14 +37,26 @@ def performance(script):
         raise ValueError("Use male or female for the script narrator")
     default_voice, character = PROFILES[narrator]
     notes = script.get("performance_direction", "").strip()
-    direction = " ".join(part for part in (character, DIRECTION, notes) if part)
+    direction = " ".join(part for part in (character, notes) if part)
     return os.getenv("GEMINI_VOICE", default_voice), os.getenv("GEMINI_DIRECTION", direction)
 
 
+def reading_line(scene):
+    """Place optional beats in the TTS input only. Anchors quote the printed line."""
+    line = scene["voice"].strip()
+    for position, kind in sorted(pause_marks(scene).items(), reverse=True):
+        line = line[:position] + " " + PAUSES[kind] + line[position:]
+    return line
+
+
+def transcript_for(lines):
+    if len(lines) == 1:
+        return lines[0]
+    return "\n".join(lines[:-1]) + "\n<short pause> " + lines[-1]
+
+
 def synthesize(lines, voice, direction):
-    transcript = "\n".join(lines)
-    if len(lines) > 1:
-        transcript = "\n".join(lines[:-1]) + "\n<short pause> " + lines[-1]
+    transcript = transcript_for(lines)
     response = post("https://generativelanguage.googleapis.com/v1beta/interactions", {
         "model": MODEL,
         "input": [{"type": "user_input", "content": [{
@@ -114,10 +133,31 @@ def split_recording(recording, lines, timings, out):
     save(out / "manifest.json", tracks)
 
 
+def balance_poetry_voice(recording):
+    # Reduce proximity bass and bring forward consonants without retuning pitch.
+    with wave.open(io.BytesIO(recording)) as source:
+        rate = source.getframerate()
+    samples = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", "pipe:0", "-af",
+        "volume=-3.5dB,highpass=f=85,equalizer=f=2800:t=q:w=0.88:g=3.25",
+        "-ac", "1", "-ar", str(rate), "-f", "s16le", "pipe:1"
+    ], input=recording)
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setparams((1, 2, rate, 0, "NONE", ""))
+        wav.writeframes(samples)
+    return buffer.getvalue()
+
+
 def run(job, out):
-    lines = [scene["voice"] for scene in scenes(job)]
+    shots = scenes(job)
+    lines = [scene["voice"] for scene in shots]
+    reading = [reading_line(scene) for scene in shots]
     decoder, tokens = aligner(lines)
     voice, direction = performance(read(job / "script/script.json"))
-    recording = synthesize(lines, voice, direction)
+    recording = synthesize(reading, voice, direction)
+    if voice == POETRY_VOICE:
+        recording = balance_poetry_voice(recording)
     split_recording(recording, lines, align(recording, decoder, tokens), out)
-    save(out / "performance.json", {"model": MODEL, "voice": voice, "direction": direction})
+    save(out / "performance.json", {"model": MODEL, "voice": voice, "direction": direction,
+                                    "transcript": transcript_for(reading)})

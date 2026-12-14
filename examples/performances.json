@@ -1,0 +1,26 @@
+{
+  "two-trees": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-concierge-1",
+    "direction": "Intimate, low-register spoken poetry for one listener at night. A clear resonant voice, mellow with a trace of huskiness. Read slowly and legato. Stretch the stressed vowel, then let each short phrase drift down in pitch. A small silence between images. Keep the feeling just beneath the surface. A flicker of fondness on 'even the mugs'. Pause at the memory of the garden. Let 'summer' glow, then let the question fall quietly away.",
+    "transcript": "My brother moved out on a Sunday.\nWe divided the books, <short pause> the records, <short pause> even the mugs.\nOnly the garden gave us trouble.\n<short pause> Who gets the summer ... between those two trees?"
+  },
+  "long-way": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-concierge-1",
+    "direction": "Intimate, low-register spoken poetry for one listener at night. A clear resonant voice, mellow with a trace of huskiness. Read slowly and legato. Stretch the stressed vowel, then let each short phrase drift down in pitch. A small silence between images. Keep the feeling just beneath the surface. A secret pleasure in missing that bus. Linger on 'long way'. Let the memory of the rain hang there. Smile inwardly when you say 'on purpose'. Savour every word of the final confession, in one slow descending breath.",
+    "transcript": "I knew she liked me ... when she missed her bus.\nWe walked the long way home ... in the rain.\nYears later, ... she told me she'd done it on purpose.\n<short pause> I never told her ... I lived above that bus stop."
+  },
+  "seashell": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-concierge-1",
+    "direction": "Intimate, low-register spoken poetry for one listener at night. A clear resonant voice, mellow with a trace of huskiness. Read slowly and legato. Stretch the stressed vowel, then let each short phrase drift down in pitch. A small silence between images. Keep the feeling just beneath the surface. A familiar warmth on 'every Sunday'. Your son brings the memory back all at once. Leave a little air before 'I heard'. Let 'grandfather' carry the ache and land gently on 'breathe'.",
+    "transcript": "Grandad kept a seashell beside the telephone.\nEvery Sunday ... he made me listen to the sea.\nToday my little boy held it to my ear.\n<short pause> For a second, ... I heard my grandfather breathe."
+  },
+  "two-trees-alt": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-podcaster-1",
+    "direction": "British literary narration. Calm, unhurried and quietly magnetic. A warm, low, clear speaking tone with a fine grain and a little air at the edges. Read the poem in long connected breaths. On each image, lean gently into one vowel, then descend softly through the rest of the phrase. Keep the melody restrained. A trace of fondness on the list. The garden brings a sudden ache. Linger on 'summer' and let the last two words resolve downwards.",
+    "transcript": "My brother moved out on a Sunday.\nWe divided the books, ... the records, ... even the mugs.\nOnly the garden gave us trouble.\n<short pause> Who gets the summer ... between those two trees?"
+  }
+}
