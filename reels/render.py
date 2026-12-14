@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from .common import media, read, scenes
-from .piano import soundtrack
+from .piano import soundtrack, fit_piano
 
 
 def timestamp(seconds):
@@ -70,7 +70,12 @@ def write_captions(tracks, boundaries, path, preset, handle):
     lines = []
     for index, track in enumerate(tracks):
         start = boundaries[index]
-        length = boundaries[index + 1] - start
+        # ASS resolves centiseconds, while the first incoming frame may be
+        # a few milliseconds earlier than the audio split. Clear the old line
+        # by that frame even when the split falls between two frames.
+        stop = boundaries[index + 1]
+        cut = math.floor(round(stop * FPS) * 100 / FPS) / 100
+        length = min(stop, cut) - start if index + 1 < len(tracks) else stop - start
         lines.extend(caption_lines(track["words"], length, start, preset))
     if handle:
         if not re.fullmatch(r"@?[\w.-]{1,40}", handle):
@@ -103,27 +108,16 @@ def join_audio(job, tracks, path):
 
 
 def picture_timeline(boundaries):
-    # Each still extends into the next scene. The overlap is centred on
-    # the audio cut, and never consumes time from the soundtrack.
+    """Cut on the nearest frame to each cumulative audio boundary."""
     ends = [round(t * FPS) for t in boundaries]
     ends[-1] = math.ceil(boundaries[-1] * FPS)
-    spans = [b - a for a, b in zip(ends, ends[1:])]
-    overlaps = [0] + [min(3, a // 2, b // 2) for a, b in zip(spans, spans[1:])] + [0]
-    graph = []
-    current = "[still0]"
+    graph, sources = [], []
     for i, (start, end) in enumerate(zip(ends, ends[1:])):
-        lead, tail = overlaps[i], overlaps[i + 1]
-        frames = end - start + lead + tail
-        graph.append(f"[{i}:v]{FIT},format=yuv444p,loop=loop={frames-1}:size=1:start=0,"
-                     f"settb=1/{FPS},setpts=N,fps={FPS}[still{i}]")
-        if i:
-            if lead:
-                transition = f"xfade=transition=fade:duration={2*lead/FPS}:offset={(start-lead)/FPS}"
-            else:
-                transition = f"concat=n=2:v=1:a=0,settb=1/{FPS},setpts=N,fps={FPS}"
-            graph.append(f"{current}[still{i}]{transition}[cut{i}]")
-            current = f"[cut{i}]"
-    return ";".join(graph) + ";" + current
+        graph.append(f"[{i}:v]{FIT},format=yuv420p,loop=loop={end-start-1}:size=1:start=0,"
+                     f"settb=1/{FPS},setpts=N[still{i}]")
+        sources.append(f"[still{i}]")
+    return (";".join(graph) + ";" + "".join(sources) +
+            f"concat=n={len(sources)}:v=1:a=0,settb=1/{FPS},setpts=N,fps={FPS},")
 
 
 def music_mix(voice, music, duration):
@@ -134,7 +128,7 @@ def music_mix(voice, music, duration):
     return (
         f"[{voice}]highpass=f=65,acompressor=threshold=0.06:ratio=3:attack=8:release=180:makeup=2,"
         f"loudnorm=I=-16:TP=-2:LRA=6,{clock}[narrator];"
-        f"[{music}:a]atrim=duration={duration},loudnorm=I=-30:TP=-8:LRA=8,"
+        f"[{music}:a]atrim=duration={duration},loudnorm=I=-28:TP=-8:LRA=10,"
         f"{clock},afade=t=out:st={duration-fade}:d={fade}[music];"
         "[narrator][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.90:latency=1,"
         f"atrim=end_sample={round(duration * SAMPLE_RATE)},asetpts=N/SR/TB[mix]"
@@ -144,7 +138,9 @@ def music_mix(voice, music, duration):
 def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen", handle=None, music=None):
     if not 0 <= opacity <= 1 or mode not in {"screen", "softlight", "alpha"}:
         raise ValueError("Invalid film overlay opacity or blend mode")
-    music = soundtrack(read(job / "script/script.json"), music)
+    script = read(job / "script/script.json")
+    cue = music if music is not None else script.get("piano_cue")
+    music = soundtrack(script, music)
     shots, tracks = [read(job / name / "manifest.json") for name in ("footage", "voice")]
     inputs = []
     for scene, shot, track in zip(scenes(job), shots, tracks, strict=True):
@@ -180,16 +176,23 @@ def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen",
         graph += ",format=yuv420p,ass=words.ass[video]"
         audio = f"{len(shots)}:a"
         if music is not None:
-            inputs.extend(["-stream_loop", "-1", "-i", Path(music).resolve(strict=True)])
+            fitted = fit_piano(cue, tracks, boundaries, work)
+            if fitted:
+                inputs.extend(["-i", fitted])
+            else:
+                inputs.extend(["-stream_loop", "-1", "-i", Path(music).resolve(strict=True)])
             music_index = len(shots) + 1 + int(overlay is not None)
             graph += ";" + music_mix(audio, music_index, boundaries[-1])
             audio = "[mix]"
         # Budget 37.5 MB for short previews, including audio and one second
         # of VBV headroom. Preserve a quality floor for longer productions.
         rate = max(6000, min(12000, int(300000 / (boundaries[-1] + 1) - 160)))
+        # Encode every new painting independently to avoid prediction from the previous shot.
+        cuts = "+".join(f"eq(n,{round(t * FPS)})" for t in boundaries[1:-1])
+        keyframes = ["-force_key_frames", "expr:" + cuts, "-sc_threshold", "0"] if cuts else []
         media(*inputs, "-filter_complex_threads", "3", "-filter_complex", graph,
               "-map", "[video]", "-map", audio, "-fps_mode", "cfr", "-r", FPS,
               "-c:v", "libx264", "-threads", "3", "-preset", "veryfast", "-tune", "grain", "-crf", "19",
-              "-maxrate", f"{rate}k", "-bufsize", f"{rate}k", "-g", "60", "-pix_fmt", "yuv420p",
+              *keyframes, "-maxrate", f"{rate}k", "-bufsize", f"{rate}k", "-g", "60", "-pix_fmt", "yuv420p",
               "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
               (out / "reel.mp4").resolve(), cwd=work)

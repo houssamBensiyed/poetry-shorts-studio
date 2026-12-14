@@ -15,7 +15,7 @@ Each piece is an original 24-second mono recording at 48 kHz. The sampler plays 
 
 ## Choose a score
 
-The script stage selects a `piano_cue` from [the catalogue](library.json). The renderer reads that choice, loops the recording when needed and fades the last notes under the voice. A legacy script without a cue renders with narration alone.
+The script stage selects a `piano_cue` from [the catalogue](library.json). The renderer uses the selected score and times its chords to the recorded performance. It lets the piano come forward gently between phrases and resolve near the final word. The FLAC files are standalone versions for auditioning each theme. A legacy script without a cue renders with narration alone.
 
 To reserve different pieces for several reels, pass each previously selected ID to the next script command. For instance, after using Rain Waltz and August, run the following in the project root.
 

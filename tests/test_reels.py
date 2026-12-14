@@ -88,6 +88,44 @@ class ReelTests(unittest.TestCase):
         for key in piano.library():
             self.assertTrue(piano.soundtrack({"piano_cue": key}).is_file())
 
+    def test_breath_timing_preserves_spoken_samples(self):
+        source = self.job / "take.wav"
+        with wave.open(str(source), "wb") as out:
+            out.setparams((1, 2, 24000, 0, "NONE", ""))
+            for i, gap in enumerate([1.4, .6, .85, .1]):
+                out.writeframes(bytes([i + 1, 32]) * 6000 + bytes(2 * round(24000 * gap)))
+        timings = [(0., .25), (1.65, 1.90), (2.50, 2.75), (3.60, 3.85)]
+        audio, times = gemini.pace_recording(source.read_bytes(), ["One", "Two", "Three", "Four"], timings)
+        for index, expected in enumerate([.9, 1.32, 2.15]):
+            self.assertAlmostEqual(times[index+1][0] - times[index][1], expected)
+        out = self.job / "edited.wav"
+        out.write_bytes(audio)
+        with wave.open(str(out)) as sound:
+            for i, (start, stop) in enumerate(times):
+                sound.setpos(round(24000 * start))
+                self.assertEqual(sound.readframes(round(24000 * (stop - start))), bytes([i + 1, 32]) * 6000)
+
+    def test_piano_follows_the_final_breath(self):
+        from examples.audio.compose import SCORES
+        for cue in piano.library():
+            for duration, gap in [(16., (10., 12.)), (27., (20., 22.7))]:
+                with self.subTest(cue=cue, duration=duration):
+                    score = piano.arrange(SCORES[cue], [gap], duration)
+                    times = [start for start, _ in score["chords"]]
+                    self.assertEqual(times, sorted(set(times)))
+                    self.assertTrue(any(gap[0] < t < gap[1] for t in times))
+                    self.assertAlmostEqual(times[-1], duration - 1.85)
+                    self.assertEqual([k for _, k in score["melody"]], [k for _, k in SCORES[cue]["melody"]])
+
+    def test_old_caption_ends_before_first_frame_of_next_shot(self):
+        tracks = [{"words": [{"text": label, "start": .18, "end": .6}]}
+                  for label in ("before", "after")]
+        ass = self.job / "captions.ass"
+        render.write_captions(tracks, [0, 8.58, 10], ass, "reference", "@Lyrune")
+        # At 30 fps the cut occurs on frame 257, at 8.5667 seconds.
+        self.assertIn("0:00:00.18,0:00:08.56,Word", ass.read_text())
+        self.assertIn("@Lyrune", ass.read_text())
+
     def test_continuous_render(self):
         # The clip lengths deliberately fall between video frames and between
         # loudnorm blocks. Per-scene rounding used to cause gaps here.
@@ -119,9 +157,11 @@ class ReelTests(unittest.TestCase):
         values = subprocess.check_output(["ffmpeg", "-v", "error", "-i", movie,
                                           "-vf", "scale=1:1,format=gray", "-f", "rawvideo", "-"])
         self.assertEqual(len(values), 106)
-        for centre, sign in ((35, 1), (70, -1)):
-            for i in range(centre - 3, centre + 3):
-                self.assertGreater(sign * (values[i+1] - values[i]), 12)
+        # Each boundary is a single direct cut with no intermediate brightness.
+        self.assertEqual([i for i in range(1, len(values)) if abs(values[i] - values[i-1]) > 20],
+                         [35, 70])
+        for start, stop in ((0, 35), (35, 70), (70, 106)):
+            self.assertLess(max(values[start:stop]) - min(values[start:stop]), 6)
 
         # Measure motion after compression and downscaling. This corner is
         # a flat, caption-free still for the entire first second.

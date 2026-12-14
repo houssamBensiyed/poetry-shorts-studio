@@ -9,21 +9,23 @@ from .common import decode, pause_marks, post, read, save, scenes
 
 MODEL = "gemini-3.8-flash-tts"
 POETRY_VOICE = "en-gb-concierge-1"
+DELIVERY = (
+    "Intimate, low-register spoken poetry for one listener at night. "
+    "Tell a real memory. Let the ordinary details flow in one breath, almost conversational. "
+    "Give one image a soft stress. When the memory changes meaning, let the voice catch "
+    "for an instant. Go quiet. Take a small breath and come back a shade less steady. "
+    "Save the longest silence for the admission at the end. Let the last words fall close "
+    "and warm. Keep it understated, with no sobbing, whispering or regular verse rhythm."
+)
 PROFILES = {
     "male": (
         POETRY_VOICE,
-        "Intimate, low-register spoken poetry for one listener at night. "
-        "A clear resonant voice, mellow with a trace of huskiness. Read slowly and legato. "
-        "Stretch the stressed vowel, then let each short phrase drift down in pitch. "
-        "A small silence between images. Keep the feeling just beneath the surface.",
+        "A young British man, mellow and resonant with a trace of huskiness. " + DELIVERY,
     ),
     "female": (
         "en-gb-tutor-12",
-        "Intimate, low-register spoken poetry for one listener at night. A dark, velvety alto, warm "
-        "chest resonance, clear and very close. Read slowly and legato, with stillness between "
-        "images. Let the stressed vowels bloom, then settle down in pitch. Keep the sorrow just "
-        "beneath the words. A restrained audiobook performance, without a bright smile, a sing-song "
-        "lilt or a whisper.",
+        "A British woman with a dark velvety alto and warm chest resonance. "
+        "Stay low and clear, without a bright smile or a sing-song lilt. " + DELIVERY,
     ),
 }
 PAUSES = {"short": "<short pause>", "linger": "..."}
@@ -99,6 +101,88 @@ def align(recording, decoder, tokens):
     return [(s.start_frame / 100, (s.end_frame + 1) / 100) for s in segments]
 
 
+def pause_change(gap, scene, scene_count):
+    """Return the desired adjustment in seconds. The last admission gets the longest rest."""
+    if scene == scene_count - 1:
+        low, high = 2.15, 2.75
+    elif scene == scene_count - 2 and scene_count >= 4:
+        low, high = 1.32, 1.65
+    elif scene is not None:
+        low, high = .38, (.9 if scene % 2 else .65)
+    else:
+        low, high = 0., .82
+    return max(low, min(high, gap)) - gap
+
+
+def quiet_edit(samples, rate, left, right, adjustment):
+    """Find a quiet interval between two words, protecting articulation and breaths."""
+    import numpy as np
+
+    change = round(rate * adjustment)
+    if not change or right - left <= .12:
+        return None
+    offset = round((left + .045) * rate)
+    quiet = samples[offset:round((right - .045) * rate)]
+    block = max(1, round(.01 * rate))
+    blocks = quiet[:len(quiet) // block * block].reshape(-1, block)
+    # Accept only consecutive 10 ms blocks with peaks below roughly -42 dBFS.
+    mask = np.max(np.abs(blocks.astype(float)), axis=1, initial=0) < 260
+    edges = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)
+    if not len(edges):
+        return None
+    a, b = max(edges, key=lambda pair: pair[1] - pair[0])
+    available = (b - a) * block
+    change = max(change, -max(0, available - 2 * block))
+    if available < 2 * block or not change:
+        return None
+    pos = offset + a * block + (available + min(0, change)) // 2
+    return pos, change
+
+
+def pace_recording(recording, lines, timings):
+    """Move only room tone, updating word timestamps with every edit."""
+    import numpy as np
+
+    if len(lines) < 2:
+        return recording, timings
+    with wave.open(io.BytesIO(recording)) as source:
+        params = source.getparams()
+        if params.sampwidth != 2 or params.nchannels != 1:
+            return recording, timings
+        rate = params.framerate
+        samples = np.frombuffer(source.readframes(params.nframes), dtype="<i2")
+    starts = {}
+    index = 0
+    for scene, line in enumerate(lines):
+        starts[index] = scene
+        index += len(line.split())
+
+    output, corrected = [], []
+    shift = cursor = 0
+    ramp = max(1, round(.005 * rate))
+    for i, (begin, end) in enumerate(timings):
+        left = timings[i - 1][1] if i else begin
+        target = pause_change(begin - left, starts.get(i), len(lines))
+        edit = quiet_edit(samples, rate, left, begin, target)
+        if edit:
+            pos, change = edit
+            resume = pos - min(0, change)
+            part = samples[cursor:pos].copy()
+            # Short ramps prevent clicks at the edit.
+            part[-ramp:] = part[-ramp:] * np.linspace(1, 0, ramp)
+            tail = samples[resume:resume + ramp] * np.linspace(0, 1, ramp)
+            output.extend((part, np.zeros(max(0, change), dtype="<i2"), tail.astype("<i2")))
+            cursor = resume + ramp
+            shift += change
+        corrected.append((begin + shift / rate, end + shift / rate))
+    output.append(samples[cursor:])
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as destination:
+        destination.setparams(params)
+        destination.writeframes(np.concatenate(output).astype("<i2").tobytes())
+    return buffer.getvalue(), corrected
+
+
 def split_recording(recording, lines, timings, out):
     with wave.open(io.BytesIO(recording)) as audio:
         rate = audio.getframerate()
@@ -156,6 +240,7 @@ def run(job, out):
     recording = synthesize(reading, voice, direction)
     if voice == POETRY_VOICE:
         recording = balance_poetry_voice(recording)
-    split_recording(recording, lines, align(recording, decoder, tokens), out)
+    recording, timings = pace_recording(recording, lines, align(recording, decoder, tokens))
+    split_recording(recording, lines, timings, out)
     save(out / "performance.json", {"model": MODEL, "voice": voice, "direction": direction,
                                     "transcript": transcript_for(reading)})

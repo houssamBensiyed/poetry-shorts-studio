@@ -13,12 +13,14 @@ Write short, specific performance_direction for an actor. Describe the initial e
 the thought that changes it, one word or phrase to stress, the pause and the feeling
 to hold back at the end. Keep all acting directions out of the spoken lines.
 For poetry, allow around 100 spoken words per minute. Use literary phrasing and
-one clear image per breath. Write brief acting notes about this poem's emotional turn.
+one clear image per breath. Let ordinary early details flow, with a brief catch in
+the voice when their meaning changes. Reserve the longest silence for the final line.
+Choose where the narrator goes quiet and which feeling returns after the pause.
 For a deliberate beat inside a spoken line you may add speech_pauses to its scene.
 Map a unique exact phrase (including punctuation) to "short" for a distinct pause or
 "linger" for a slight hesitation. Example: {"voice":"The books, the records.",
 "speech_pauses":{"books,":"short"}}. Leave most lines unmarked. Never mark a line ending.
-Choose one piano_cue ID from the library for this emotional arc. Respect cue exclusions in the brief.
+Choose a piano_cue for the feeling beneath the final line and the pace of the voice. Respect cue exclusions in the brief.
 Set narrator to "female" when the protagonist is a woman or girl and "male" otherwise.
 Follow explicit casting choices in the brief. Spell out numbers for speech. Each scene has voice (exact spoken
 words) and content (visible subject, action and setting only). Leave visual style

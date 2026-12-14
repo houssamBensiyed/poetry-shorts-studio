@@ -70,8 +70,8 @@ SCORES = {
 }
 
 
-def compose(score):
-    mix = np.zeros(RATE * 24)
+def compose(score, duration=None):
+    mix = np.zeros(round(RATE * (duration if duration is not None else 24)))
     time = np.arange(6 * RATE) / RATE
     samples = {}
 
@@ -93,7 +93,8 @@ def compose(score):
             note(start + delay, key, level)
     for beat, key in score["melody"]:
         note(beat, key, .28)
-    mix *= np.clip((22.6 - np.arange(len(mix)) / RATE) / 1.8, 0, 1)
+    if duration is None:
+        mix *= np.clip((22.6 - np.arange(len(mix)) / RATE) / 1.8, 0, 1)
     return (mix / np.max(abs(mix)) * .55).astype("<f4")
 
 

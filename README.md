@@ -2,6 +2,22 @@
 
 Turn a brief into an illustrated vertical reel with narration, word-by-word captions and optional publishing through Buffer.
 
+## Private Lyrune batches
+
+[Codex instructions](AGENTS.md) cover writing, casting, generating, checking and resuming a collection. The public demos below are earlier exports. The current renderer uses direct cuts, varied pauses and piano arrangements timed to each reading.
+
+Use a fresh folder outside this checkout. Set `BATCH` to that folder. Have Codex write `plan.json` there as an array of script objects following [the examples](examples/prompts). Add a unique string `id` and a `description` with at most five hashtags to each. The batch workflow uses that description as the social caption. A scene can use a local painting by setting `plate` to its PNG or JPEG filename in `$BATCH/plates/`. Set it for every scene of that reel. Without local plates, the footage command calls the image API.
+
+```bash
+python3 -m reels.batch "$BATCH" plan
+python3 -m reels.batch "$BATCH" all --ids LYR-001 LYR-002
+python3 -m reels.batch "$BATCH" all
+```
+
+The first command only validates and writes the private job folders and `reels.json`. The next two are generation commands for selected IDs and the whole plan respectively. Substitute IDs from your plan. Run `voice`, `footage` or `render` in place of `all` to run just that step. The default batch handle is `@Lyrune`. Use the same handle for the entire run. Completed stages persist on disk. HTTP 429 stops the run. Resume with the same command when capacity is available. Provider charges depend on the projects configured in your environment.
+
+The catalog includes every planned item with exactly `id`, `title` and `description`. Finished videos appear as `reels/<id>.mp4`. Keep the batch on one filesystem as the video links share storage with job masters. No batch command publishes or pushes files.
+
 ## Five poetry reels
 
 [**Download all five reels with sound** · 720p · 103 seconds · 36.3 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
@@ -80,10 +96,10 @@ Each command runs one stage and returns a JSON result. Footage and voice both re
 
 ## Run a reel
 
-Use Linux or macOS, Python 3.10+, FFmpeg with libass and libx264, ffprobe, and Liberation Mono Bold Italic (Open Sans Bold for the optional pop preset). Run commands from the directory containing `reels/`. Install PocketSphinx for the Gemini voice workflow and set `GEMINI_API_KEY` and `OPENAI_API_KEY` in the environment.
+Use Linux or macOS, Python 3.10+, FFmpeg with libass and libx264, ffprobe, and Liberation Mono Bold Italic (Open Sans Bold for the optional pop preset). Run commands from the directory containing `reels/`. Install NumPy for the score and timing code, install PocketSphinx for the Gemini voice workflow and set `GEMINI_API_KEY` and `OPENAI_API_KEY` in the environment.
 
 ```bash
-python3 -m pip install pocketsphinx==5.0.4
+python3 -m pip install pocketsphinx==5.0.4 numpy
 python3 -m reels --job jobs/eclipse script --brief "Write a quiet twenty-second poem about a solar eclipse. Use plain spoken English and spell out numbers."
 python3 -m reels --job jobs/eclipse footage
 python3 -m reels --job jobs/eclipse voice --gemini
@@ -145,7 +161,7 @@ For a beat within a sentence, use `speech_pauses` in the scene. Quote a unique p
 }
 ```
 
-The voice direction asks for a short pause before the final line. The female preset keeps the recording at its natural pitch. In *Warm Windows*, the narrator lets “this time” hang before the relief of “it was me”. The male preset also reduces bass from the close microphone and brings out consonants. Set `GEMINI_VOICE` or `GEMINI_DIRECTION` to override the default voice or full direction. Google applies the billing tier of the key’s project.
+The voice direction lets everyday details flow and asks the narrator to hesitate at the emotional turn. After alignment, the Gemini stage trims excess quiet in the early phrases and leaves a longer rest before the last line. It preserves spoken samples, then updates the word times. The female preset keeps the recording at its natural pitch. In *Warm Windows*, the narrator lets “this time” hang before the relief of “it was me”. The male preset also reduces bass from the close microphone and brings out consonants. Set `GEMINI_VOICE` or `GEMINI_DIRECTION` to override the default voice or full direction. Google applies the billing tier of the key’s project.
 
 PocketSphinx uses the English script to locate words in the recording locally. The workflow checks its dictionary before generation. Spell out numbers and use phonetic equivalents for unfamiliar names. Scene boundaries follow the recording. The last caption holds for a second after the final word.
 
@@ -161,9 +177,9 @@ Use `voice --adapter /absolute/path/to/executable`. The CLI invokes it once per 
 
 [Hear the six piano themes in 42 seconds](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/sampler.mp3) · [Download the individual FLAC tracks and see the scores](examples/audio)
 
-The script chooses a `piano_cue` from the library by mood. Pass `--exclude-cue` once per previously used ID to the script stage to avoid repeats within a batch. The renderer uses the script cue by default, loops it as needed, and fades it beneath the ending. Override it with `render --music august`, supply a path to an audio file or use `render --music none` to mute the music.
+The script chooses a `piano_cue` from the library by mood. Pass `--exclude-cue` once per previously used ID to the script stage to avoid repeats within a batch. For library cues the renderer fits the chord changes to the recorded phrases, lets the piano answer in the longer rests, and resolves near the last word. The individual notes keep their original pitch and decay. Custom audio files loop as needed. Override it with `render --music august`, supply a path to an audio file or use `render --music none` to mute the music.
 
-The renderer joins the voice samples without adding silence between scenes. It centres a six-frame dissolve on each scene boundary and applies the grain and captions over the continuous timeline. Very short shots use a shorter transition. Run `python3 -m unittest discover -s tests` to check casting, timing and grain motion after downscaling to phone size.
+The renderer joins the voice samples without adding silence between scenes. Every painting cuts directly to the next at the nearest video frame. Grain and word captions continue on the same timeline. Run `python3 -m unittest discover -s tests` to check casting, timing and grain motion after downscaling to phone size.
 
 ## Captions and film texture
 
@@ -173,7 +189,7 @@ The same shot from *The Long Way* plays twice side by side. The earlier export i
 
 [See the same change at full resolution](preview/grain.png)
 
-The renderer adds fine paper texture at 1080 × 1920. It generates a separate monochrome grain layer at 432 × 768, scales and sharpens that layer, then blends it into the painting. Each grain pattern lasts two frames so it survives the 15 fps silent previews. The video and dissolves run at 30 fps.
+The renderer adds fine paper texture at 1080 × 1920. It generates a separate monochrome grain layer at 432 × 768, scales and sharpens that layer, then blends it into the painting. Each grain pattern lasts two frames so it survives the 15 fps silent previews. The video runs at 30 fps with a new keyframe at each cut.
 
 Set `--handle @yourchannel` or `CHANNEL_HANDLE` to show a small bottom-centered credit throughout the reel. Omit both to hide it. The renderer applies moving grain to the artwork before adding the credit and the word-by-word captions. Use `render --captions pop` to show one word at a time in Open Sans Bold.
 
