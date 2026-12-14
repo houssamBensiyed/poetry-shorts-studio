@@ -1,5 +1,6 @@
 import json
 import math
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -11,10 +12,10 @@ def timestamp(seconds):
     return f"{cs // 360000}:{cs // 6000 % 60:02}:{cs // 100 % 60:02}.{cs % 100:02}"
 
 
-def captions(words, length, path, preset="reference"):
+def captions(words, length, path, preset="reference", handle=None):
     style = "Word,Open Sans,108,&H00E5F3FF,&H00FFFFFF,&H00202020,&H80000000,-1,0,0,0,100,100,1,0,1,4,1,2,65,65,490,1"
     if preset == "reference":
-        style = "Word,URW Bookman,66,&H00F3FAFF,&H00FFFFFF,&H50312B30,&H80000000,0,-1,0,0,100,100,0,0,1,0.8,1,5,88,88,0,1"
+        style = "Word,Liberation Mono,64,&H00F7FBFF,&H00FFFFFF,&H60201920,&H60000000,-1,-1,0,0,90,100,-3,0,1,1.1,1.8,5,80,80,0,1"
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -23,6 +24,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: {style}
+Style: Handle,Liberation Mono,40,&H15F7FBFF,&H00FFFFFF,&H60201920,&H50000000,-1,-1,0,0,92,100,-2,0,1,1.1,1.4,5,50,50,0,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
@@ -58,10 +60,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             page_start = page_end
     if not lines:
         raise ValueError("Missing word timings")
+    if handle:
+        if not re.fullmatch(r"@?[\w.-]{1,40}", handle):
+            raise ValueError("Use a channel handle of up to 40 letters, digits, dots, underscores or hyphens")
+        label = "@" + handle.removeprefix("@")
+        lines.append(fr"Dialogue: 1,0:00:00.00,{timestamp(length)},Handle,,0,0,0,,{{\pos(540,1696)}}{label}")
     path.write_text(header + "\n".join(lines) + "\n")
 
 
-def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen"):
+def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen", handle=None):
     if not 0 <= opacity <= 1 or mode not in {"screen", "softlight", "alpha"}:
         raise ValueError("Invalid film overlay opacity or blend mode")
     if overlay is not None:
@@ -83,12 +90,12 @@ def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen")
                                             "-of", "json", audio])
             duration = float(json.loads(info)["format"]["duration"])
             frames = math.ceil(duration * 30)
-            captions(track["words"], duration, work / "words.ass", preset)
+            captions(track["words"], frames / 30, work / "words.ass", preset, handle)
             fit = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
             # Enlarge the grain separately so the illustration keeps its original detail.
-            base = (f"[0:v]{fit},format=yuv420p[still];"
-                    f"color=c=gray:s=540x960:r=30,lutyuv=y=128,"
-                    f"noise=c0s=12:c0f=t+u:c0_seed={101+i},"
+            base = (f"[0:v]{fit},format=yuv420p,eq=contrast=1.12:brightness=0.025:saturation=1.18[still];"
+                    f"color=c=gray:s=360x640:r=15,lutyuv=y=128,"
+                    f"noise=c0s=24:c0f=t+u:c0_seed={101+i},"
                     "scale=1080:1920:flags=bilinear[grain];"
                     "[still][grain]blend=c0_mode=grainmerge:c1_expr=A:c2_expr=A")
             inputs = []

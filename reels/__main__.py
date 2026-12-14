@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import shutil
 import sys
-from . import script, footage, voice, render, publish
+from . import script, footage, voice, render, publish, gemini
 
 
 def main():
@@ -19,8 +19,11 @@ def main():
     sample = stages.add_parser("sample")
     sample.add_argument("--style", default=default_style)
     sample.add_argument("--content", required=True)
-    stages.add_parser("voice").add_argument("--adapter", help="Path to a voice provider executable")
+    provider = stages.add_parser("voice").add_mutually_exclusive_group()
+    provider.add_argument("--adapter", help="Path to a voice provider executable")
+    provider.add_argument("--gemini", action="store_true", help="Gemini 3.8 Flash TTS with English word alignment")
     renderer = stages.add_parser("render")
+    renderer.add_argument("--handle", default=os.getenv("CHANNEL_HANDLE"), help="Small channel name shown below the captions")
     renderer.add_argument("--film-overlay", type=Path, help="Film texture video to loop beneath captions")
     renderer.add_argument("--overlay-opacity", type=float, default=0.25)
     renderer.add_argument("--overlay-mode", choices=["screen", "softlight", "alpha"], default="screen")
@@ -49,9 +52,12 @@ def main():
                 if args.stage == "sample":
                     target = job / ("sample-" + out.name.removeprefix(".stage-"))
             elif args.stage == "voice":
-                voice.run(job, out, args.adapter)
+                if args.gemini:
+                    gemini.run(job, out)
+                else:
+                    voice.run(job, out, args.adapter)
             else:
-                render.run(job, out, args.captions, args.film_overlay, args.overlay_opacity, args.overlay_mode)
+                render.run(job, out, args.captions, args.film_overlay, args.overlay_opacity, args.overlay_mode, args.handle)
             os.rename(out, target)
         finally:
             if out.exists():
