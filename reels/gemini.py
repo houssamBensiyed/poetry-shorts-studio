@@ -18,14 +18,12 @@ PROFILES = {
         "A small silence between images. Keep the feeling just beneath the surface.",
     ),
     "female": (
-        "en-gb-commercial-9",
-        "British woman in her twenties. Natural southern English. "
-        "Use a warm, clear, supported speaking voice, with a little texture when the memory catches you. "
-        "Confide a real memory to one person close to the microphone. "
-        "Speak in conversational British English at about 125 words per minute. "
-        "Start matter-of-factly. Give each thought one honest stress and a falling end. "
-        "Leave a breath at the emotional turn. Slow the last line and let the final word settle. "
-        "Hold back the feeling so it comes through the timing. Avoid sing-song verse and advertising cadence.",
+        "en-gb-tutor-12",
+        "Intimate, low-register spoken poetry for one listener at night. A dark, velvety alto, warm "
+        "chest resonance, clear and very close. Read slowly and legato, with stillness between "
+        "images. Let the stressed vowels bloom, then settle down in pitch. Keep the sorrow just "
+        "beneath the words. A restrained audiobook performance, without a bright smile, a sing-song "
+        "lilt or a whisper.",
     ),
 }
 PAUSES = {"short": "<short pause>", "linger": "..."}

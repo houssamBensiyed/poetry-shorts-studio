@@ -5,7 +5,10 @@
   "scenes": [
     {
       "voice": "Mum left one blue stitch in the hem of my wedding dress.",
-      "content": "A young bride with chestnut hair pinned up in a plain ivory dress is bent over in a sewing room studying the bottom of her skirt, a spool of sky-blue cotton on a dark worktable."
+      "content": "A young bride with chestnut hair pinned up in a plain ivory dress is bent over in a sewing room studying the bottom of her skirt, a spool of sky-blue cotton on a dark worktable.",
+      "speech_pauses": {
+        "one blue stitch": "linger"
+      }
     },
     {
       "voice": "I reached for the scissors.",
@@ -13,11 +16,17 @@
     },
     {
       "voice": "That's where your dad held the hem, she said.",
-      "content": "An older seamstress in a faded navy dress, short grey hair, looks tenderly up at her grown daughter in her wedding dress from a stool. Her old hand touches the ivory fabric."
+      "content": "An older seamstress in a faded navy dress, short grey hair, looks tenderly up at her grown daughter in her wedding dress from a stool. Her old hand touches the ivory fabric.",
+      "speech_pauses": {
+        "the hem,": "linger"
+      }
     },
     {
       "voice": "I got married with a little piece of sky at my feet.",
-      "content": "Low close view of the hem of a flowing ivory wedding gown and pearl shoes on stone chapel steps. One thin blue stitch in the hem. A glimpse of blue sky and pale flowers behind."
+      "content": "Low close view of the hem of a flowing ivory wedding gown and pearl shoes on stone chapel steps. One thin blue stitch in the hem. A glimpse of blue sky and pale flowers behind.",
+      "speech_pauses": {
+        "married": "linger"
+      }
     }
   ],
   "image_prompts": [
@@ -27,6 +36,6 @@
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
   "reference": "../reel/lighting.jpg",
-  "performance_direction": "You are telling a friend about the morning you got married. Begin with puzzled curiosity about the stitch. Be brisk about the scissors. Let your mum's words about Dad stop you in your tracks. Take a breath. Let gratitude replace the ache on 'a little piece of sky', with a small, unsteady smile at the end.",
+  "performance_direction": "The blue stitch starts as a small irritation. Go still at the mention of Dad. Let the last image, a little piece of sky, hold the gratitude.",
   "piano_cue": "blue-thread"
 }

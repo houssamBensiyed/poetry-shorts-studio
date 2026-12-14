@@ -160,12 +160,13 @@ def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen",
         write_captions(tracks, boundaries, work / "words.ass", preset, handle)
         inputs.extend(["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", "voice.pcm"])
         graph = picture_timeline(boundaries) + (
-            # Native-resolution paper tooth stays sharp behind a second,
-            # moving layer. Only that second layer is exposed for two frames.
+            # Keep fine paper texture at native resolution. Size moving grain
+            # for phone playback and sharpen only the grain, never the art.
             "format=yuv420p,eq=contrast=1.12:brightness=0.025:saturation=1.18,"
             "noise=c0s=13:c0f=u:c0_seed=46[still];"
-            f"color=c=gray:s=720x1280:r={FPS // 2},lutyuv=y=128,"
-            f"noise=c0s=16:c0f=t+u:c0_seed=203,scale=1080:1920:flags=lanczos,fps={FPS}[grain];"
+            f"color=c=gray:s=432x768:r={FPS // 2},lutyuv=y=128,"
+            "noise=c0s=30:c0f=t+u:c0_seed=203,scale=1080:1920:flags=lanczos,"
+            f"unsharp=3:3:0.5:3:3:0,fps={FPS}[grain];"
             "[still][grain]blend=c0_mode=grainmerge:c1_expr=A:c2_expr=A:shortest=1"
         )
         if overlay is not None:
@@ -183,9 +184,12 @@ def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen",
             music_index = len(shots) + 1 + int(overlay is not None)
             graph += ";" + music_mix(audio, music_index, boundaries[-1])
             audio = "[mix]"
+        # Budget 37.5 MB for short previews, including audio and one second
+        # of VBV headroom. Preserve a quality floor for longer productions.
+        rate = max(6000, min(12000, int(300000 / (boundaries[-1] + 1) - 160)))
         media(*inputs, "-filter_complex_threads", "3", "-filter_complex", graph,
               "-map", "[video]", "-map", audio, "-fps_mode", "cfr", "-r", FPS,
               "-c:v", "libx264", "-threads", "3", "-preset", "veryfast", "-tune", "grain", "-crf", "19",
-              "-maxrate", "12M", "-bufsize", "12M", "-g", "60", "-pix_fmt", "yuv420p",
+              "-maxrate", f"{rate}k", "-bufsize", f"{rate}k", "-g", "60", "-pix_fmt", "yuv420p",
               "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
               (out / "reel.mp4").resolve(), cwd=work)

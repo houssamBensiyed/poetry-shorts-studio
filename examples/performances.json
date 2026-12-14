@@ -22,5 +22,34 @@
     "voice": "en-gb-podcaster-1",
     "direction": "British literary narration. Calm, unhurried and quietly magnetic. A warm, low, clear speaking tone with a fine grain and a little air at the edges. Read the poem in long connected breaths. On each image, lean gently into one vowel, then descend softly through the rest of the phrase. Keep the melody restrained. A trace of fondness on the list. The garden brings a sudden ache. Linger on 'summer' and let the last two words resolve downwards.",
     "transcript": "My brother moved out on a Sunday.\nWe divided the books, ... the records, ... even the mugs.\nOnly the garden gave us trouble.\n<short pause> Who gets the summer ... between those two trees?"
+  },
+  "blue-stitch": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-tutor-12",
+    "direction": "Intimate, low-register spoken poetry for one listener at night. A dark, velvety alto, warm chest resonance, clear and very close. Read slowly and legato, with stillness between images. Let the stressed vowels bloom, then settle down in pitch. Keep the sorrow just beneath the words. A restrained audiobook performance, without a bright smile, a sing-song lilt or a whisper. The blue stitch starts as a small irritation. Go still at the mention of Dad. Let the last image, a little piece of sky, hold the gratitude.",
+    "transcript": "Mum left one blue stitch ... in the hem of my wedding dress.\nI reached for the scissors.\nThat's where your dad held the hem, ... she said.\n<short pause> I got married ... with a little piece of sky at my feet."
+  },
+  "warm-windows": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-tutor-12",
+    "direction": "Intimate, low-register spoken poetry for one listener at night. A dark, velvety alto, warm chest resonance, clear and very close. Read slowly and legato, with stillness between images. Let the stressed vowels bloom, then settle down in pitch. Keep the sorrow just beneath the words. A restrained audiobook performance, without a bright smile, a sing-song lilt or a whisper. The flowers are an act of courage. A quiet longing on 'warm windows'. The last two words arrive with private relief.",
+    "transcript": "The first night I lived alone, ... I bought myself flowers.\nI put them in the window, then went back outside.\nFor years I had passed warm windows, ... wondering who lived there.\n<short pause> This time, ... it was me."
+  },
+  "an-hour-early": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-tutor-12",
+    "direction": "Intimate, low-register spoken poetry for one listener at night. A dark, velvety alto, warm chest resonance, clear and very close. Read slowly and legato, with stillness between images. Let the stressed vowels bloom, then settle down in pitch. Keep the sorrow just beneath the words. A restrained audiobook performance, without a bright smile, a sing-song lilt or a whisper. In the railway memory, let 'now' change everything. Linger over 'one more hour' and let 'nothing' fall into silence.",
+    "transcript": "I used to think my father ... was terrible at goodbyes.\nHe drove me to the station an hour early.\nWe bought two cups of tea.\nAnd sat there, ... saying almost nothing.\nNow I get there an hour early, too.\n<short pause> I would give anything ... for one more hour of nothing."
+  },
+  "female-session": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "en-gb-tutor-12",
+    "order": [
+      "blue-stitch",
+      "warm-windows",
+      "an-hour-early"
+    ],
+    "direction": "Intimate, low-register spoken poetry for one listener at night. A dark, velvety alto, warm chest resonance, clear and very close. Read slowly and legato, with stillness between images. Let the stressed vowels bloom, then settle down in pitch. Keep the sorrow just beneath the words. A restrained audiobook performance, without a bright smile, a sing-song lilt or a whisper. The blue stitch starts as a small irritation. Go still at the mention of Dad. Let the last image, a little piece of sky, hold the gratitude. The flowers are an act of courage. A quiet longing on 'warm windows'. The last two words arrive with private relief. In the railway memory, let 'now' change everything. Linger over 'one more hour' and let 'nothing' fall into silence.",
+    "transcript": "Mum left one blue stitch ... in the hem of my wedding dress.\nI reached for the scissors.\nThat's where your dad held the hem, ... she said.\n<short pause> I got married ... with a little piece of sky at my feet.\n<long pause>\nThe first night I lived alone, ... I bought myself flowers.\nI put them in the window, then went back outside.\nFor years I had passed warm windows, ... wondering who lived there.\n<short pause> This time, ... it was me.\n<long pause>\nI used to think my father ... was terrible at goodbyes.\nHe drove me to the station an hour early.\nWe bought two cups of tea.\nAnd sat there, ... saying almost nothing.\nNow I get there an hour early, too.\n<short pause> I would give anything ... for one more hour of nothing."
   }
 }

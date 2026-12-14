@@ -5,7 +5,10 @@
   "scenes": [
     {
       "content": "On a station platform seen from behind, a same white bearded father in a brown flat cap as pictured in a warm brown jacket, black trousers with a worn little leather case in his hand. His adult daughter with a dark low bun in a forest green coat keeps close to him. In the distance a red train is coming, cool blue dusk, a single wooden post and dark hills.",
-      "voice": "I used to think my father was terrible at goodbyes."
+      "voice": "I used to think my father was terrible at goodbyes.",
+      "speech_pauses": {
+        "my father": "linger"
+      }
     },
     {
       "content": "Over the shoulder from the back of an old car driving through the winter countryside. The same white-bearded father in his brown flat cap in a brown coat drives at left. Beside him his daughter in green with her dark hair up in a low loose bun. The windshield frames a pale blue sky and a row of bare poplars.",
@@ -17,7 +20,10 @@
     },
     {
       "content": "Close waist-up side view. A young adult woman with dark hair in a low bun wearing a forest-green coat rests her temple against the shoulder of her elderly same white-bearded father in his brown flat cap in a brown jacket. He gazes to the right, both sitting on a wooden bench. Behind them a bare dull mauve station wall, empty upper quarter. Tender stillness.",
-      "voice": "And sat there, saying almost nothing."
+      "voice": "And sat there, saying almost nothing.",
+      "speech_pauses": {
+        "sat there,": "linger"
+      }
     },
     {
       "content": "The same grown daughter alone on a wintry station platform, standing on the left in profile, with a low dark bun and a forest-green wool coat, glancing down the empty train tracks. Freezing grey-blue sky and hills, the dark shape of the station awning far above.",
@@ -25,7 +31,10 @@
     },
     {
       "content": "The dark-haired daughter in a green coat and low bun sits alone, seen from behind and to one side, at the far left of the wooden waiting room bench, eyes on the empty place beside her. One solitary small cream teacup sits on the seat. Quiet expanse of mauve wall and empty bench to the right.",
-      "voice": "I would give anything for one more hour of nothing."
+      "voice": "I would give anything for one more hour of nothing.",
+      "speech_pauses": {
+        "anything": "linger"
+      }
     }
   ],
   "image_prompts": [
@@ -39,6 +48,6 @@
   "prompt_source": "Reconstructed from the saved style template and the six original scene descriptions. One prompt per scene.",
   "style": "../reel/style.json",
   "reference": "../reel/lighting.jpg",
-  "performance_direction": "Start with the wry frustration of a daughter who never understood her dad. Be casual about the tea. Rest on 'almost nothing'. At 'now' it dawns on you what he gave you. Leave a breath before admitting what you miss. Let 'one more hour' carry the ache, and let 'nothing' fall with quiet gratitude.",
+  "performance_direction": "In the railway memory, let 'now' change everything. Linger over 'one more hour' and let 'nothing' fall into silence.",
   "piano_cue": "an-hour-early"
 }

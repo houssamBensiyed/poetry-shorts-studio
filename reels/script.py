@@ -12,7 +12,7 @@ Return JSON with title, social_caption, narrator, performance_direction, piano_c
 Write short, specific performance_direction for an actor. Describe the initial emotion,
 the thought that changes it, one word or phrase to stress, the pause and the feeling
 to hold back at the end. Keep all acting directions out of the spoken lines.
-For male poetry, allow around 100 spoken words per minute. Use literary phrasing and
+For poetry, allow around 100 spoken words per minute. Use literary phrasing and
 one clear image per breath. Write brief acting notes about this poem's emotional turn.
 For a deliberate beat inside a spoken line you may add speech_pauses to its scene.
 Map a unique exact phrase (including punctuation) to "short" for a distinct pause or

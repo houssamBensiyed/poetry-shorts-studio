@@ -5,7 +5,10 @@
   "scenes": [
     {
       "voice": "The first night I lived alone, I bought myself flowers.",
-      "content": "A young Black British woman with dark curly hair in a loose high puff and an ochre coat cradles a bunch of white daisies wrapped in paper against her chest, outside a flower stall at dusk."
+      "content": "A young Black British woman with dark curly hair in a loose high puff and an ochre coat cradles a bunch of white daisies wrapped in paper against her chest, outside a flower stall at dusk.",
+      "speech_pauses": {
+        "alone,": "linger"
+      }
     },
     {
       "voice": "I put them in the window, then went back outside.",
@@ -13,11 +16,17 @@
     },
     {
       "voice": "For years I had passed warm windows, wondering who lived there.",
-      "content": "Over her shoulder in the cool indigo evening, the young woman with high curly puff and ochre coat looks up at a row of softly lit amber windows in tall terraced houses."
+      "content": "Over her shoulder in the cool indigo evening, the young woman with high curly puff and ochre coat looks up at a row of softly lit amber windows in tall terraced houses.",
+      "speech_pauses": {
+        "warm windows,": "linger"
+      }
     },
     {
       "voice": "This time, it was me.",
-      "content": "A warm lit window in a blue dusk street containing just a blue jug of white daisies and an amber table lamp. The young Black woman with her hair up, golden coat and a small private smile at the edge of the foreground looks up at her own window."
+      "content": "A warm lit window in a blue dusk street containing just a blue jug of white daisies and an amber table lamp. The young Black woman with her hair up, golden coat and a small private smile at the edge of the foreground looks up at her own window.",
+      "speech_pauses": {
+        "This time,": "linger"
+      }
     }
   ],
   "image_prompts": [
@@ -27,6 +36,6 @@
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
   "reference": "../reel/lighting.jpg",
-  "performance_direction": "This is your first night in your own home. Begin a little unsure, with a trace of pride on 'myself'. Quicken as you step outside. Let 'for years' open into genuine longing. Hold a small silence before 'this time'. Say 'it was me' with surprised relief, as if you can hardly believe it.",
+  "performance_direction": "The flowers are an act of courage. A quiet longing on 'warm windows'. The last two words arrive with private relief.",
   "piano_cue": "lamplight"
 }

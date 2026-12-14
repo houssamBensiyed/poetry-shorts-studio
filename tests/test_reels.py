@@ -21,7 +21,7 @@ class ReelTests(unittest.TestCase):
             (self.job / subdir).mkdir()
 
     def test_narrator(self):
-        for choice, voice in (("male", "en-gb-concierge-1"), ("female", "en-gb-commercial-9")):
+        for choice, voice in (("male", "en-gb-concierge-1"), ("female", "en-gb-tutor-12")):
             script = {"narrator": choice, "scenes": [{"voice": "Hello", "content": "A garden"}]}
             save(self.job / "script/script.json", script)
             with self.subTest(choice=choice), patch.dict(os.environ, clear=True), \
@@ -30,7 +30,7 @@ class ReelTests(unittest.TestCase):
                 with self.assertRaises(InterruptedError):
                     gemini.run(self.job, self.job / "voice")
                 self.assertEqual(speech.call_args.args[1], voice)
-                self.assertIn("spoken poetry" if choice == "male" else "British woman", speech.call_args.args[2])
+                self.assertIn("spoken poetry", speech.call_args.args[2])
 
     def test_speech_pauses_stay_out_of_captions(self):
         scene = {"voice": "The books, the records, even the mugs.",
@@ -122,3 +122,17 @@ class ReelTests(unittest.TestCase):
         for centre, sign in ((35, 1), (70, -1)):
             for i in range(centre - 3, centre + 3):
                 self.assertGreater(sign * (values[i+1] - values[i]), 12)
+
+        # Measure motion after compression and downscaling. This corner is
+        # a flat, caption-free still for the entire first second.
+        samples = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", movie, "-frames:v", "15",
+            "-vf", "fps=15,scale=360:640:flags=lanczos,crop=120:120:10:10,format=gray",
+            "-f", "rawvideo", "-"])
+        pixels = 120 * 120
+        self.assertEqual(len(samples), pixels * 15)
+        for offset in range(pixels, len(samples), pixels):
+            previous = samples[offset - pixels:offset]
+            current = samples[offset:offset + pixels]
+            motion = sum(abs(a - b) for a, b in zip(previous, current)) / pixels
+            self.assertGreater(motion, 4.0)
