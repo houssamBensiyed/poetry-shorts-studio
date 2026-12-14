@@ -26,5 +26,7 @@
   ],
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
-  "reference": "../reel/lighting.jpg"
+  "reference": "../reel/lighting.jpg",
+  "performance_direction": "You are remembering Grandad with uncomplicated fondness. Give 'every Sunday' the familiar rhythm of a ritual. Warm up at 'my little boy'. The memory takes you by surprise. Catch a breath before 'for a second'. Let the weight fall on 'grandfather', then release 'breathe' clearly with contained grief.",
+  "piano_cue": "low-tide"
 }

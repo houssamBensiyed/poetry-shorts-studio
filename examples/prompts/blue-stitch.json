@@ -26,5 +26,7 @@
   ],
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
-  "reference": "../reel/lighting.jpg"
+  "reference": "../reel/lighting.jpg",
+  "performance_direction": "You are telling a friend about the morning you got married. Begin with puzzled curiosity about the stitch. Be brisk about the scissors. Let your mum's words about Dad stop you in your tracks. Take a breath. Let gratitude replace the ache on 'a little piece of sky', with a small, unsteady smile at the end.",
+  "piano_cue": "blue-thread"
 }

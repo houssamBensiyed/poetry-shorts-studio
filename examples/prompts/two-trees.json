@@ -26,5 +26,7 @@
   ],
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
-  "reference": "../reel/lighting.jpg"
+  "reference": "../reel/lighting.jpg",
+  "performance_direction": "At first it is just moving day. Count off the things you divided in a dry, practical rhythm. A hint of humour on 'even the mugs'. Then you look outside and realise your childhood is over. Slow down on 'garden'. Ask your brother the last question for real. Lean into 'summer' and let 'two trees' fall quietly.",
+  "piano_cue": "august"
 }

@@ -1,17 +1,30 @@
 import json
 import os
 from .common import openai, save
+from .piano import library
 
 
-def run(brief, out):
+def run(brief, out, exclude_cues=()):
     direction = """Write a short vertical reel for the supplied audience and duration.
 Open with a specific curiosity hook, build through distinct visual beats, then pay off
 the opening promise. Speak naturally. Omit invented facts, statistics and filler.
-Return JSON with title, social_caption, narrator and scenes. Set narrator to
-"female" when the protagonist is a woman or girl and "male" otherwise.
+Return JSON with title, social_caption, narrator, performance_direction, piano_cue and scenes.
+Write short, specific performance_direction for an actor. Describe the initial emotion,
+the thought that changes it, one word or phrase to stress, the pause and the feeling
+to hold back at the end. Keep all acting directions out of the spoken lines.
+Choose one piano_cue ID from the library for this emotional arc. Respect cue exclusions in the brief.
+Set narrator to "female" when the protagonist is a woman or girl and "male" otherwise.
 Follow explicit casting choices in the brief. Spell out numbers for speech. Each scene has voice (exact spoken
 words) and content (visible subject, action and setting only). Leave visual style
 to the art director. Keep each beat to one short spoken sentence."""
+    cues = library()
+    for key in set(exclude_cues):
+        if key not in cues:
+            raise ValueError(f"Unknown piano cue: {key}")
+        del cues[key]
+    if not cues:
+        raise ValueError("No piano cues left in this selection")
+    direction += "\nPiano library\n" + "\n".join(f"{k} — {v['mood']}" for k, v in cues.items())
     result = openai("chat/completions", {
         "model": os.getenv("SCRIPT_MODEL", "gpt-4.1-mini"),
         "response_format": {"type": "json_object"},
@@ -22,6 +35,10 @@ to the art director. Keep each beat to one short spoken sentence."""
         raise ValueError("Incomplete script response")
     if script.get("narrator") not in ("male", "female"):
         raise ValueError("Expected a male or female narrator")
+    if not isinstance(script.get("performance_direction"), str) or not script["performance_direction"].strip():
+        raise ValueError("Missing performance direction")
+    if script.get("piano_cue") not in cues:
+        raise ValueError("Expected a cue ID from the piano library")
     for scene in script["scenes"]:
         if not all(isinstance(scene.get(k), str) and scene[k].strip() for k in ("voice", "content")):
             raise ValueError("Incomplete scene")

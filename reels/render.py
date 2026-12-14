@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from .common import media, read, scenes
+from .piano import soundtrack
 
 
 def timestamp(seconds):
@@ -81,7 +82,7 @@ def write_captions(tracks, boundaries, path, preset, handle):
 
 FPS = 30
 SAMPLE_RATE = 48000
-FIT = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+FIT = "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,setsar=1"
 
 
 def join_audio(job, tracks, path):
@@ -143,6 +144,7 @@ def music_mix(voice, music, duration):
 def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen", handle=None, music=None):
     if not 0 <= opacity <= 1 or mode not in {"screen", "softlight", "alpha"}:
         raise ValueError("Invalid film overlay opacity or blend mode")
+    music = soundtrack(read(job / "script/script.json"), music)
     shots, tracks = [read(job / name / "manifest.json") for name in ("footage", "voice")]
     inputs = []
     for scene, shot, track in zip(scenes(job), shots, tracks, strict=True):
@@ -158,9 +160,12 @@ def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen",
         write_captions(tracks, boundaries, work / "words.ass", preset, handle)
         inputs.extend(["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", "voice.pcm"])
         graph = picture_timeline(boundaries) + (
-            "format=yuv420p,eq=contrast=1.12:brightness=0.025:saturation=1.18[still];"
-            f"color=c=gray:s=360x640:r={FPS},lutyuv=y=128,"
-            "noise=c0s=24:c0f=t+u:c0_seed=101,scale=1080:1920:flags=bilinear[grain];"
+            # Native-resolution paper tooth stays sharp behind a second,
+            # moving layer. Only that second layer is exposed for two frames.
+            "format=yuv420p,eq=contrast=1.12:brightness=0.025:saturation=1.18,"
+            "noise=c0s=13:c0f=u:c0_seed=46[still];"
+            f"color=c=gray:s=720x1280:r={FPS // 2},lutyuv=y=128,"
+            f"noise=c0s=16:c0f=t+u:c0_seed=203,scale=1080:1920:flags=lanczos,fps={FPS}[grain];"
             "[still][grain]blend=c0_mode=grainmerge:c1_expr=A:c2_expr=A:shortest=1"
         )
         if overlay is not None:
@@ -180,7 +185,7 @@ def run(job, out, preset="reference", overlay=None, opacity=0.25, mode="screen",
             audio = "[mix]"
         media(*inputs, "-filter_complex_threads", "3", "-filter_complex", graph,
               "-map", "[video]", "-map", audio, "-fps_mode", "cfr", "-r", FPS,
-              "-c:v", "libx264", "-threads", "3", "-preset", "veryfast", "-crf", "21",
-              "-maxrate", "8M", "-bufsize", "8M", "-g", "60", "-pix_fmt", "yuv420p",
+              "-c:v", "libx264", "-threads", "3", "-preset", "veryfast", "-tune", "grain", "-crf", "19",
+              "-maxrate", "12M", "-bufsize", "12M", "-g", "60", "-pix_fmt", "yuv420p",
               "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
               (out / "reel.mp4").resolve(), cwd=work)

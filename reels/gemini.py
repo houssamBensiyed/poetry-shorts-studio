@@ -9,17 +9,29 @@ from .common import decode, post, read, save, scenes
 
 MODEL = "gemini-3.8-flash-tts"
 PROFILES = {
-    "male": ("en-gb-storyteller-1", "A young man in his twenties with a gentle Bristol accent. "
-             "Keep the voice youthful, smooth and quietly charming, with a hint of a smile."),
-    "female": ("en-gb-commercial-9", "A young woman in her twenties with a soft southern English accent. "
-               "Warm, intimate and quietly expressive, speaking from her own experience."),
+    "male": ("en-gb-advisor-10", "British man around 28. Natural Bristol English. "
+             "Use a grounded mid-low speaking register with clear consonants, light chest resonance "
+             "and a little grain. Keep your normal speaking volume. No whisper, forced bass or growl."),
+    "female": ("en-gb-commercial-9", "British woman in her twenties. Natural southern English. "
+               "Use a warm, clear, supported speaking voice, with a little texture when the memory catches you."),
 }
 DIRECTION = (
-    "Speak softly and clearly, as if telling a close friend a memory. "
-    "Keep a natural British rhythm, about 125 words per minute. "
-    "Give ordinary details room to land. Connect the lines without long gaps. "
-    "Let the last thought fall away gently. Avoid a theatrical or sales cadence."
+    "Confide a real memory to one person close to the microphone. "
+    "Speak in conversational British English at about 125 words per minute. "
+    "Start matter-of-factly. Give each thought one honest stress and a falling end. "
+    "Leave a breath at the emotional turn. Slow the last line and let the final word settle. "
+    "Hold back the feeling so it comes through the timing. Avoid sing-song verse and advertising cadence."
 )
+
+
+def performance(script):
+    narrator = script.get("narrator", "male")
+    if narrator not in PROFILES:
+        raise ValueError("Use male or female for the script narrator")
+    default_voice, character = PROFILES[narrator]
+    notes = script.get("performance_direction", "").strip()
+    direction = " ".join(part for part in (character, DIRECTION, notes) if part)
+    return os.getenv("GEMINI_VOICE", default_voice), os.getenv("GEMINI_DIRECTION", direction)
 
 
 def synthesize(lines, voice, direction):
@@ -105,12 +117,7 @@ def split_recording(recording, lines, timings, out):
 def run(job, out):
     lines = [scene["voice"] for scene in scenes(job)]
     decoder, tokens = aligner(lines)
-    narrator = read(job / "script/script.json").get("narrator", "male")
-    if narrator not in PROFILES:
-        raise ValueError("Use male or female for the script narrator")
-    default_voice, character = PROFILES[narrator]
-    voice = os.getenv("GEMINI_VOICE", default_voice)
-    direction = os.getenv("GEMINI_DIRECTION", character + " " + DIRECTION)
+    voice, direction = performance(read(job / "script/script.json"))
     recording = synthesize(lines, voice, direction)
     split_recording(recording, lines, align(recording, decoder, tokens), out)
     save(out / "performance.json", {"model": MODEL, "voice": voice, "direction": direction})

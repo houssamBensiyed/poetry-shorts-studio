@@ -26,5 +26,7 @@
   ],
   "prompt_source": "Two paired requests, in scene order. Each left half precedes its right half.",
   "style": "../reel/style.json",
-  "reference": "../reel/lighting.jpg"
+  "reference": "../reel/lighting.jpg",
+  "performance_direction": "You're finally admitting a secret. A dry confidence on 'I knew'. Dwell on 'long way', as though you can smell that rain. Let a little amusement break through on 'on purpose'. Beat. Confess 'I never told her' with affectionate embarrassment. Land gently and clearly on 'above that bus stop'.",
+  "piano_cue": "rain-waltz"
 }

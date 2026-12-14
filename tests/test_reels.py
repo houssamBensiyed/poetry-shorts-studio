@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 import wave
 
-from reels import gemini, render
+from reels import gemini, piano, render, script
 from reels.common import save
 
 
@@ -21,7 +21,7 @@ class ReelTests(unittest.TestCase):
             (self.job / subdir).mkdir()
 
     def test_narrator(self):
-        for choice, voice in (("male", "en-gb-storyteller-1"), ("female", "en-gb-commercial-9")):
+        for choice, voice in (("male", "en-gb-advisor-10"), ("female", "en-gb-commercial-9")):
             script = {"narrator": choice, "scenes": [{"voice": "Hello", "content": "A garden"}]}
             save(self.job / "script/script.json", script)
             with self.subTest(choice=choice), patch.dict(os.environ, clear=True), \
@@ -31,6 +31,40 @@ class ReelTests(unittest.TestCase):
                     gemini.run(self.job, self.job / "voice")
                 self.assertEqual(speech.call_args.args[1], voice)
                 self.assertIn("British", speech.call_args.args[2])
+
+    def test_piano_and_performance(self):
+        job = {"narrator": "female", "social_caption": "The window", "piano_cue": "lamplight",
+               "performance_direction": "Pause before admitting your relief.",
+               "scenes": [{"content": "Window", "voice": "Home."}]}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "offline-test"}, clear=True):
+            voice, direction = gemini.performance(job)
+            self.assertIn(job["performance_direction"], direction)
+            with patch("reels.gemini.post", side_effect=InterruptedError) as request:
+                with self.assertRaises(InterruptedError):
+                    gemini.synthesize(["Home."], voice, direction)
+                text = request.call_args.args[1]["input"][0]["content"][0]
+                self.assertEqual(text["text"], "Home.")
+                self.assertEqual(text["annotations"][0]["style"], direction)
+        self.assertEqual(piano.soundtrack(job).stem, "lamplight")
+        self.assertEqual(piano.soundtrack(job, "august").stem, "august")
+        self.assertIsNone(piano.soundtrack(job, "none"))
+        self.assertIsNone(piano.soundtrack({}))
+        with self.assertRaises(ValueError):
+            piano.soundtrack({"piano_cue": "/tmp/some-file"})
+        with patch("reels.script.openai", return_value={
+            "choices": [{"message": {"content": json.dumps(job)}}]
+        }) as generate:
+            script.run("A first flat", self.job / "script", ["august"])
+            self.assertNotIn("august", generate.call_args.args[1]["messages"][0]["content"])
+            with self.assertRaises(ValueError):
+                script.run("A first flat", self.job / "script", ["lamplight"])
+
+    def test_library_has_distinct_demo_scores(self):
+        demos = piano.ROOT.parent / "prompts"
+        choices = [piano.soundtrack(json.loads(path.read_text())) for path in demos.glob("*.json")]
+        self.assertEqual(len(set(choices)), 6)
+        for key in piano.library():
+            self.assertTrue(piano.soundtrack({"piano_cue": key}).is_file())
 
     def test_continuous_render(self):
         # The clip lengths deliberately fall between video frames and between

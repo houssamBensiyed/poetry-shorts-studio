@@ -38,5 +38,7 @@
   ],
   "prompt_source": "Reconstructed from the saved style template and the six original scene descriptions. One prompt per scene.",
   "style": "../reel/style.json",
-  "reference": "../reel/lighting.jpg"
+  "reference": "../reel/lighting.jpg",
+  "performance_direction": "Start with the wry frustration of a daughter who never understood her dad. Be casual about the tea. Rest on 'almost nothing'. At 'now' it dawns on you what he gave you. Leave a breath before admitting what you miss. Let 'one more hour' carry the ache, and let 'nothing' fall with quiet gratitude.",
+  "piano_cue": "an-hour-early"
 }
