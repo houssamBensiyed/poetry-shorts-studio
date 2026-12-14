@@ -4,7 +4,7 @@ Turn a brief into an illustrated vertical reel with narration, word-by-word capt
 
 ## Five poetry reels
 
-[**Download all five reels with sound** · 720p · 78 seconds · 36.1 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
+[**Download all five reels with sound** · 720p · 93 seconds · 37.2 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
 
 [![Opening frames from the five stories](preview/collection.jpg)](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
 
@@ -12,13 +12,15 @@ For the clearest view of the grain, download a 1080 × 1920 MP4 and play it at f
 
 | Start | Reel | Narration | Piano | 1080p with sound | Script and prompts |
 | --- | --- | --- | --- | --- | --- |
-| 00:00.0 | The Long Way | Male · new take | [Rain Waltz](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/rain-waltz.flac) | [MP4 · 23.1 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/long-way.mp4) | [Open](examples/prompts/long-way.json) |
-| 00:14.9 | The Blue Stitch | Female · new take | [Blue Thread](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/blue-thread.flac) | [MP4 · 24.9 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/blue-stitch.mp4) | [Open](examples/prompts/blue-stitch.json) |
-| 00:31.0 | Two Trees | Male · new take | [August](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/august.flac) | [MP4 · 23.8 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/two-trees.mp4) | [Open](examples/prompts/two-trees.json) |
-| 00:46.3 | Warm Windows | Female · edited | [Lamplight](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/lamplight.flac) | [MP4 · 25.4 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/warm-windows.mp4) | [Open](examples/prompts/warm-windows.json) |
-| 01:02.7 | The Shell | Male · edited | [Low Tide](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/low-tide.flac) | [MP4 · 24.1 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/seashell.mp4) | [Open](examples/prompts/seashell.json) |
+| 00:00.0 | The Long Way | [Male · voice only](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/voice/long-way.mp3) | [Rain Waltz](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/rain-waltz.flac) | [MP4 · 32.2 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/long-way.mp4) | [Open](examples/prompts/long-way.json) |
+| 00:20.9 | The Blue Stitch | Female | [Blue Thread](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/blue-thread.flac) | [MP4 · 24.9 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/blue-stitch.mp4) | [Open](examples/prompts/blue-stitch.json) |
+| 00:37.0 | Two Trees | [Male · voice only](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/voice/two-trees.mp3) | [August](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/august.flac) | [MP4 · 29.5 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/two-trees.mp4) | [Open](examples/prompts/two-trees.json) |
+| 00:56.1 | Warm Windows | Female | [Lamplight](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/lamplight.flac) | [MP4 · 25.4 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/warm-windows.mp4) | [Open](examples/prompts/warm-windows.json) |
+| 01:12.5 | The Shell | [Male · voice only](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/voice/seashell.mp3) | [Low Tide](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/low-tide.flac) | [MP4 · 32.3 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/seashell.mp4) | [Open](examples/prompts/seashell.json) |
 
-*The Long Way* and *Two Trees* use the new Bristol male profile. *The Blue Stitch* has a fresh southern English reading. The other two readings retain their earlier voices with local edits to phrasing, emphasis and pitch. *The Shell* uses the earlier Bristol speaker. The prompt archive includes performance directions for all five.
+**Compare the voices without piano** · [Two Trees, selected reading](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/voice/two-trees.mp3) · [Two Trees, brighter alternate](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/voice/two-trees-alt.mp3) · [Exact voice prompts and timing cues](examples/performances.json)
+
+The three male-led reels use the same Bristol narrator. The female readings and each story’s piano score are unchanged.
 
 <details>
 <summary>Preview The Long Way without sound</summary>
@@ -124,10 +126,22 @@ The default `examples/reel/style.json` pairs a fixed prompt with a painted refer
 
 | Script narrator | Gemini voice | Performance |
 | --- | --- | --- |
-| `male` | `en-gb-advisor-10` | Conversational Bristol voice, full tone, clear consonants and restrained emotion |
+| `male` | `en-gb-concierge-1` | Low, resonant Bristol voice, connected phrases and gently falling line endings |
 | `female` | `en-gb-commercial-9` | Young southern English voice, warm and intimate |
 
-The [voice workflow](reels/gemini.py) combines the profile with the script's `performance_direction`. Name the starting emotion, the moment it changes, where the narrator should pause and the words that carry the feeling. These notes go into Gemini's speech metadata. The transcript and captions only contain spoken words. Set `GEMINI_VOICE` or `GEMINI_DIRECTION` to override them. The voice workflow records the selection in `voice/performance.json`. Google applies the billing tier of the key's project.
+The [voice workflow](reels/gemini.py) combines a fixed reading style with each script’s `performance_direction`. Use that field for acting notes. In *Two Trees*, the speaker’s fondness for the mismatched mugs gives way to the realisation that his childhood is over. The voice stage sends those notes as metadata and stores the voice, direction and marked transcript in `voice/performance.json`.
+
+For a beat within a sentence, use `speech_pauses` in the scene. Quote a unique phrase exactly, including its punctuation. Use `short` to separate images and `linger` to let a thought hang. Leave the last word unmarked. The renderer uses the original words for captions. For example, this scene has two distinct beats.
+
+```json
+{
+  "voice": "We divided the books, the records, even the mugs.",
+  "content": "Two brothers packing a case of books and cups.",
+  "speech_pauses": {"the books,": "short", "the records,": "short"}
+}
+```
+
+The narrator takes a short pause before the final line. The male preset also reduces bass from the close microphone and brings out consonants. Set `GEMINI_VOICE` or `GEMINI_DIRECTION` to override the default voice or full direction. Google applies the billing tier of the key’s project.
 
 PocketSphinx uses the English script to locate words in the recording locally. The workflow checks its dictionary before generation. Spell out numbers and use phonetic equivalents for unfamiliar names. Scene boundaries follow the recording. The last caption holds for a second after the final word.
 
