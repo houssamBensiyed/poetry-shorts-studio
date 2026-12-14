@@ -4,19 +4,21 @@ Turn a brief into an illustrated vertical reel with narration, word-by-word capt
 
 ## Five poetry reels
 
-[**Download the five reels together with sound** · 720p · 78 seconds · 35.8 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
+[**Download all five reels with sound** · 720p · 78 seconds · 36.1 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
 
-[![Opening frames from The Long Way, The Blue Stitch, Two Trees, Warm Windows and The Shell](preview/collection.jpg)](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
+[![Opening frames from the five stories](preview/collection.jpg)](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
 
-Each individual MP4 plays at 1080 × 1920 and 30 fps, with a young British narrator and an [original piano score](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/an-hour-early.flac). Expand a title below for a silent 15 fps preview.
+For the clearest view of the grain, download a 1080 × 1920 MP4 and play it at full size. The expandable silent previews run at 15 fps. Each story uses its own [original piano piece](examples/audio).
 
-| Start | Reel | Narrator | MP4 with sound | Script and prompts |
-| --- | --- | --- | --- | --- |
-| 00:00.0 | The Long Way | Male | [Download · 16.2 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/long-way.mp4) | [Open](examples/prompts/long-way.json) |
-| 00:15.4 | The Blue Stitch | Female | [Download · 16.1 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/blue-stitch.mp4) | [Open](examples/prompts/blue-stitch.json) |
-| 00:30.9 | Two Trees | Male | [Download · 16.4 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/two-trees.mp4) | [Open](examples/prompts/two-trees.json) |
-| 00:46.6 | Warm Windows | Female | [Download · 16.7 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/warm-windows.mp4) | [Open](examples/prompts/warm-windows.json) |
-| 01:02.6 | The Shell | Male | [Download · 15.8 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/seashell.mp4) | [Open](examples/prompts/seashell.json) |
+| Start | Reel | Narration | Piano | 1080p with sound | Script and prompts |
+| --- | --- | --- | --- | --- | --- |
+| 00:00.0 | The Long Way | Male · new take | [Rain Waltz](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/rain-waltz.flac) | [MP4 · 23.1 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/long-way.mp4) | [Open](examples/prompts/long-way.json) |
+| 00:14.9 | The Blue Stitch | Female · new take | [Blue Thread](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/blue-thread.flac) | [MP4 · 24.9 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/blue-stitch.mp4) | [Open](examples/prompts/blue-stitch.json) |
+| 00:31.0 | Two Trees | Male · new take | [August](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/august.flac) | [MP4 · 23.8 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/two-trees.mp4) | [Open](examples/prompts/two-trees.json) |
+| 00:46.3 | Warm Windows | Female · edited | [Lamplight](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/lamplight.flac) | [MP4 · 25.4 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/warm-windows.mp4) | [Open](examples/prompts/warm-windows.json) |
+| 01:02.7 | The Shell | Male · edited | [Low Tide](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/low-tide.flac) | [MP4 · 24.1 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/seashell.mp4) | [Open](examples/prompts/seashell.json) |
+
+*The Long Way* and *Two Trees* use the new Bristol male profile. *The Blue Stitch* has a fresh southern English reading. The other two readings retain their earlier voices with local edits to phrasing, emphasis and pitch. *The Shell* uses the earlier Bristol speaker. The prompt archive includes performance directions for all five.
 
 <details>
 <summary>Preview The Long Way without sound</summary>
@@ -55,9 +57,9 @@ Each individual MP4 plays at 1080 × 1920 and 30 fps, with a young British narra
 
 ## An Hour Early
 
-A daughter remembers why her father always drove her to the station an hour early. The original paintings now accompany her own account, read by the same female narrator as *The Blue Stitch*.
+A daughter remembers why her father always drove her to the station an hour early. The original paintings and piano theme accompany an edited version of the daughter’s earlier Gemini reading.
 
-[Download with sound · 1080p · 20.5 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/an-hour-early.mp4) · [Script and reconstructed prompts](examples/prompts/an-hour-early.json)
+[Download with sound · 1080p · 31.6 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/an-hour-early.mp4) · [Script and reconstructed prompts](examples/prompts/an-hour-early.json)
 
 <details>
 <summary>Preview An Hour Early without sound</summary>
@@ -79,13 +81,13 @@ python3 -m pip install pocketsphinx==5.0.4
 python3 -m reels --job jobs/eclipse script --brief "Write a quiet twenty-second poem about a solar eclipse. Use plain spoken English and spell out numbers."
 python3 -m reels --job jobs/eclipse footage
 python3 -m reels --job jobs/eclipse voice --gemini
-python3 -m reels --job jobs/eclipse render --handle @poetryshorts --music examples/audio/an-hour-early.flac
+python3 -m reels --job jobs/eclipse render --handle @poetryshorts
 python3 -m reels --job jobs/eclipse publish --organization ORG_ID --channel CHANNEL_ID --instagram-reel --mode draft
 ```
 
 | Workflow | Inputs and configuration | Output inside the job |
 | --- | --- | --- |
-| Script | Brief, audience, duration. Set `OPENAI_API_KEY`. Optional `SCRIPT_MODEL`. | `script/script.json` with title, narrator, social caption and ordered scenes containing `voice` and `content`. |
+| Script | Brief, audience, duration. Set `OPENAI_API_KEY`. Optional `SCRIPT_MODEL`. | `script/script.json` with title, narrator, performance direction, piano cue, social caption and ordered scenes containing `voice` and `content`. |
 | Footage | Script, style JSON, `OPENAI_API_KEY`. Optional `IMAGE_MODEL`. | `footage/` with a PNG per scene, exact prompts, model and style snapshot. |
 | Voice | Use `--gemini` with `GEMINI_API_KEY`. Without a provider flag, set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` or pass `--adapter`. | `voice/` with audio per scene and a manifest of word text, start and end in seconds relative to that scene. |
 | Render | Script, footage, voice and optional music and film overlay. | `render/reel.mp4`, 1080 × 1920 at 30 fps, H.264/AAC, with burned-in captions. |
@@ -122,10 +124,10 @@ The default `examples/reel/style.json` pairs a fixed prompt with a painted refer
 
 | Script narrator | Gemini voice | Performance |
 | --- | --- | --- |
-| `male` | `en-gb-storyteller-1` | Young Bristol voice, calm and conversational with a hint of a smile |
+| `male` | `en-gb-advisor-10` | Conversational Bristol voice, full tone, clear consonants and restrained emotion |
 | `female` | `en-gb-commercial-9` | Young southern English voice, warm and intimate |
 
-The [directions](reels/gemini.py) give ordinary details room to land and ask for a gentle ending. Set `GEMINI_VOICE` or `GEMINI_DIRECTION` to override them. The voice workflow records the selection in `voice/performance.json`. Google applies the billing tier of the key's project.
+The [voice workflow](reels/gemini.py) combines the profile with the script's `performance_direction`. Name the starting emotion, the moment it changes, where the narrator should pause and the words that carry the feeling. These notes go into Gemini's speech metadata. The transcript and captions only contain spoken words. Set `GEMINI_VOICE` or `GEMINI_DIRECTION` to override them. The voice workflow records the selection in `voice/performance.json`. Google applies the billing tier of the key's project.
 
 PocketSphinx uses the English script to locate words in the recording locally. The workflow checks its dictionary before generation. Spell out numbers and use phonetic equivalents for unfamiliar names. Scene boundaries follow the recording. The last caption holds for a second after the final word.
 
@@ -139,11 +141,17 @@ Use `voice --adapter /absolute/path/to/executable`. The CLI invokes it once per 
 
 ## Sound and transitions
 
-The [piano cue](examples/audio/an-hour-early.flac) was composed for *An Hour Early*. It layers synthesized notes with slightly detuned harmonics and a fading resonance. Pass it to `render --music` or supply another audio file. The renderer loops music as needed, keeps it below the voice and fades it out. Omit the option for narration alone. The demo of *The Long Way* uses an 11% slower reading, aligned after the tempo change.
+[Hear the six piano themes in 42 seconds](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/examples/audio/sampler.mp3) · [Download the individual FLAC tracks and see the scores](examples/audio)
+
+The script chooses a `piano_cue` from the library by mood. Pass `--exclude-cue` once per previously used ID to the script stage to avoid repeats within a batch. The renderer uses the script cue by default, loops it as needed, and fades it beneath the ending. Override it with `render --music august`, supply a path to an audio file or use `render --music none` to mute the music.
 
 The renderer joins the voice samples without adding silence between scenes. It centres a six-frame dissolve on each scene boundary and applies the grain and captions over the continuous timeline. Very short shots use a shorter transition. Run `python3 -m unittest discover -s tests` to check casting and render timing offline.
 
 ## Captions and film texture
+
+The left crop shows the earlier grain. The right crop shows the same frame with full-resolution paper texture and a finer moving layer. That layer changes every two frames. Scene transitions still run at 30 fps.
+
+![Before and after crops from The Long Way](preview/grain.png)
 
 Set `--handle @yourchannel` or `CHANNEL_HANDLE` to show a small bottom-centered credit throughout the reel. Omit both to hide it. The renderer applies moving grain to the artwork before adding the credit and the word-by-word captions. Use `render --captions pop` to show one word at a time in Open Sans Bold.
 
@@ -155,5 +163,5 @@ Copy the completed MP4 to `preview/` and generate its silent animation from the 
 
 ```bash
 cp jobs/an-hour-early/render/reel.mp4 preview/an-hour-early.mp4
-ffmpeg -i preview/an-hour-early.mp4 -vf 'fps=15,scale=288:512:flags=lanczos' -c:v libwebp_anim -quality 78 -loop 0 -y preview/an-hour-early.webp
+ffmpeg -i preview/an-hour-early.mp4 -vf 'fps=15,scale=360:640:flags=lanczos' -c:v libwebp_anim -quality 83 -loop 0 -y preview/an-hour-early.webp
 ```
