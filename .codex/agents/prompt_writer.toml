@@ -10,6 +10,9 @@ with BATCH from the job and JOB its absolute path. Repeat this command yourself.
 It reads the locked script collection in pages. On write, read the guide once per
 guide path or again after context loss. Combine its defaults with the returned
 data. For every shot ID in order write a distinct, self-contained description.
+Treat each page as one independent episode or a bounded section. Never transfer
+characters between episodes. Set reference to previous only for a shot that needs
+the prior frame. Use none for each opening shot and all independent compositions.
 Preserve character details and vary composition. Leave the fixed style to the
 studio. Never add lettering, logos or narration. Save JSON at the answer path
 using a file editor or quoted heredoc. Continue until stage_complete.

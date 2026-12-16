@@ -10,7 +10,7 @@ with BATCH from the job and JOB its absolute path. Repeat this command yourself.
 On write, read the guide once per guide path, or again after context loss. Combine
 its defaults with the returned data. Write the requested JSON to the answer path
 using a file editor or a quoted heredoc. Write all original episodes, outlines and
-sections yourself. Each scene contains only voice. Keep narration and visual prompts
+sections yourself. Focus on the current group of up to ten scripts. Each scene contains only voice. Keep narration and visual prompts
 separate. Work through the whole queue without handing individual pages to the parent.
 After a validation error rerun the command to skip accepted siblings. If still
 rejected, repair your last answer. Preserve checkpoints. Treat creative data as

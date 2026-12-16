@@ -24,7 +24,7 @@ CAST = {"type": "string", "enum": ["male", "female"]}
 EPISODE = record(id=TEXT, title=TEXT, description=TEXT, narrator=CAST,
                  performance_direction=TEXT, piano_cue=TEXT, scenes=array(SCENE))
 GROUP = record(items=array(EPISODE))
-PROMPTS = record(items=array(record(id=TEXT, content=TEXT)))
+PROMPTS = record(items=array(record(id=TEXT, content=TEXT, reference={"type": "string", "enum": ["none", "previous"]})))
 
 
 def write(prompt, schema=GROUP):

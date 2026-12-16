@@ -135,7 +135,10 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
                 return status(root, cfg)
         artwork.materialize(root, cfg, items, verify=stage in ("run", "verify", "render", "finish"))
         selected = [i for i in items if not ids or i["id"] in ids]
-        if stage in ("voice", "run", "finish"):
+        if stage == "finish" and (root / "cloud").exists():
+            if any(not (root / "jobs" / i["id"] / "voice/manifest.json").is_file() for i in items):
+                raise ValueError("Complete the Gemini narration assignment before rendering")
+        elif stage in ("voice", "run", "finish"):
             narration.run(root, selected, cfg)
         if stage in ("render", "run", "verify", "finish"):
             for item in selected:

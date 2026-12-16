@@ -11,8 +11,8 @@ def shot_id(script, index):
 
 def groups(cfg, scripts, sections):
     # A long section gets the preceding composition as continuity context.
-    for start in range(0, len(scripts), cfg["writer_group"]):
-        episodes = scripts[start:start+cfg["writer_group"]]
+    for script in scripts:
+        episodes = [script]
         for part in range(sections):
             first = cfg["shots"] * part // sections
             end = cfg["shots"] * (part + 1) // sections
@@ -38,7 +38,10 @@ def instruction(cfg, episodes, first, end, known):
     if not ids:
         return [], ""
     return ids, """Write one distinct GPT Image scene description per supplied shot ID in order.
-Use the narration as the story. Return only items with id and content. Preserve the IDs exactly.
+Use the narration as the story. Return id, content and reference for each shot.
+Use reference "previous" only when this shot relies on the preceding image for character, object
+or setting continuity. Use "none" for independent scenes and always for the first shot (-0001).
+Preserve the IDs exactly.
 Aim for 35 to 50 words per prompt. Include the subject, action, setting, light and framing.
 Maintain character details across a story, using available continuity examples. Vary the action,
 viewpoint and composition at every cut. Give each episode distinct settings and visual motifs.
@@ -55,17 +58,18 @@ def write(root, cfg, scripts, sections, writer, remaining):
         part = read(path)
         if path.stem != signature(part) or known.keys() & part.keys():
             raise ValueError("Visual prompt checkpoint changed or overlaps another group")
-        known.update(part)
-        seen.update(normal(text) for text in part.values())
+        for key, entry in part.items():
+            known[key] = {"content": entry} if isinstance(entry, str) else entry
+            seen.add(normal(known[key]["content"]))
     if not known:
         # Recover prior combined answers if an older run paused mid-season.
         for path in (root / "writing").glob("*.json"):
             item = read(path)
             for i, scene in enumerate(item["scenes"]):
-                known[shot_id(item, i)] = scene["content"]
+                known[shot_id(item, i)] = {"content": scene["content"]}
         if known:
             batch.write_once(folder / f"{signature(known)}.json", known)
-            seen.update(normal(text) for text in known.values())
+            seen.update(normal(entry["content"]) for entry in known.values())
     if len(known) != len(seen):
         raise ValueError("Duplicate image prompt in saved work")
     for episodes, first, end in groups(cfg, scripts, sections):
@@ -83,16 +87,20 @@ def write(root, cfg, scripts, sections, writer, remaining):
         for row in reply:
             key, content = row["id"], row["content"]
             normalized = normal(content)
-            if set(row) != {"id", "content"} or not normalized or normalized in seen:
+            ref = row.get("reference")
+            if (set(row) != {"id", "content", "reference"} or not normalized or normalized in seen
+                    or ref not in ("none", "previous") or (ref == "previous" and key.endswith("-0001"))):
                 rejected.append(key)
                 continue
-            accepted[key] = content
+            accepted[key] = {"content": content}
+            if ref == "previous":
+                accepted[key]["reference"] = ref
             seen.add(normalized)
         if accepted:
             batch.write_once(folder / f"{signature(accepted)}.json", accepted)
             known.update(accepted)
         if rejected:
             raise ValueError(f"Duplicate image prompt or invalid content for {rejected}. Resume writing.")
-    return [dict(script, scenes=[dict(scene, content=known[shot_id(script, i)])
+    return [dict(script, scenes=[dict(scene, **known[shot_id(script, i)])
                                  for i, scene in enumerate(script["scenes"])])
             for script in scripts]

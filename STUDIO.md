@@ -6,8 +6,8 @@ Create one private production per format and duration. The examples below are ed
 
 | Example brief | Each video | Output | Cloud agent assignments | Script pages¹ | Prompt pages¹ | New images |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 3 | 30 | 30 | 1,080 |
-| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 3 | 270 | 270 | 10,800 |
+| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 4 | 27 | 270 | 1,080 |
+| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 4 | 270 | 270 | 10,800 |
 
 ¹ A page is a group of records processed by the same agent. Estimates exclude interruptions and retries. The second example is 45 hours of video. Allow about **125 GB for MP4s alone** at the configured bitrate cap, plus images, recordings and working space. Use a large volume or several smaller productions with distinct ID prefixes. Keeping those productions under the same parent preserves the channel's duplicate checks. The minimum image count is one per scene. Doubling the second example's shot spacing to 30 seconds cuts that count to 5,400.
 
@@ -33,7 +33,7 @@ Reuse the virtual environment once installed. In a fresh shell, activate it agai
 | `format`, `duration_seconds` | Required `reel` or `long`, and a whole number of seconds from 3 upwards. Use two briefs to request both. |
 | `prefix`, `count` | Stable output IDs and number of episodes. Use a new prefix for a new season. |
 | `shot_seconds` | Target spacing. The shot count is duration divided by spacing, rounded up. Actual cuts follow the voice. Defaults are 4 for reels and 12 for landscape. |
-| `words_per_minute`, `writer_group` | Target speech pace and maximum episodes per Astra call. The planner reduces group size as episodes grow. Very long episodes get an outline and separately saved sections. |
+| `words_per_minute`, `writer_group` | Target speech pace and maximum scripts per page, capped at ten. The planner reduces group size as episodes grow. Very long episodes get an outline and separately saved sections. |
 | `style` | `studio` uses the approved painted reference. Alternatively give an object with a `template`, one `{{CONTENT}}` slot, optional `{{ASPECT}}` and optional `references` array of JPEG filenames beside the brief. See the landscape example. |
 | `image_source`, `quality` | `codex` uses GPT Image through the image agent. `api` uses the GPT Image 1.5 API with `low`, `medium` or `high` quality. The API defaults to low. Tool settings depend on the available Codex image tool. |
 | `take_size`, `voice_direction` | Default 1 for separate acting notes. For poetry with a shared delivery, group 2–20 readings per narrator within 300 seconds of target duration. Use 1 for long videos and custom voice direction. |
@@ -52,8 +52,9 @@ python3 -m reels.studio "$BATCH" cloud
 On `delegate`, follow [AGENTS.md](AGENTS.md) and send the returned `job` path to the named agent. The command creates a stable assignment under `cloud/`. Codex performs the delegation. Wait for `stage_complete` before dispatching the next specialist.
 
 1. [script_writer](.codex/agents/script_writer.toml) writes the narration and metadata for the entire batch. Each scene contains only a `voice` line. The studio checks the words, titles and casting, then records the script hashes in `scripted.json`.
-2. [prompt_writer](.codex/agents/prompt_writer.toml) receives narration beats with stable shot IDs. It returns just an ID and `content` for each. The studio checks the IDs and rejects duplicate descriptions, then inserts each accepted description into the fixed style template. A retry requests only outstanding work.
+2. [prompt_writer](.codex/agents/prompt_writer.toml) receives narration beats with stable shot IDs. Python supplies one episode at a time, splitting oversized stories at section boundaries. For each shot Astra returns an ID, `content` and a `reference` choice of `previous` or `none`. The studio checks the IDs and rejects duplicate descriptions, then inserts each accepted description into the fixed style template. A retry requests only outstanding work.
 3. [image_generator](.codex/agents/image_generator.toml) receives the entire `image-prompts.json` queue by path. It imports each original image and continues until the queue or authorised preview is complete.
+4. [gemini_narrator](.codex/agents/gemini_narrator.toml) runs the Python Gemini adapter through `work-cloud` once all images pass checks. It uses the authorised project from `GEMINI_API_KEY`, reuses cached recordings and stops on quota errors. No credentials belong in job files.
 
 The worker uses the following command repeatedly inside its own session. Set `JOB` to its assigned file path. Shared instructions, channel details and schemas are stored in a reusable guide. Only changing page data and paths need to enter the worker's context. Each writer saves the JSON answer at `answer` before advancing. The image agent reads each returned request file and imports each output before advancing.
 
@@ -95,7 +96,7 @@ python3 -m reels.studio "$BATCH" cloud --limit 1
 
 The cap persists across restarts. Stop at `preview_complete`. To continue an approved production, run `cloud --limit N` with the new total number of authorised shots. Use the full `new_images` count from the estimate to finish the batch. A normal production without a preview needs no limit.
 
-The image worker inherits the current Codex model and uses the GPT Image tool. It inspects the references, reads pending shots in pages of up to four, uses the saved prompts verbatim and runs `accept-image` for each PNG. A missing image tool stops this route. Never automatically switch to a paid API.
+The image worker inherits the current Codex model and uses the GPT Image tool. It inspects the references, receives one pending shot at a time, uses the saved prompts verbatim and runs `accept-image` for each PNG. For a linked shot, Python verifies the preceding PNG against its receipt and appends it after the fixed style references. The first shot and independent scenes receive only the style references. Continuity resets at each new video. A missing image tool stops this route. Never automatically switch to a paid API.
 
 For manual inspection or recovery, these commands show the same pending shots and import one result. Replace the sample ID and path with the actual result.
 
@@ -112,7 +113,7 @@ The studio saves individual PNGs and matching prompt receipts under `images/<vid
 
 Supply `GEMINI_API_KEY` through the environment. Gemini readings longer than 300 words are split at scene boundaries. Raw recordings are cached before alignment. Put extra PocketSphinx pronunciations in `pronunciations.json` in the private production directory. The original audio and images are retained for recovery.
 
-For the whole batch, run the following command once after all images are accepted. It checks the inputs, runs narration for the production, renders the videos and verifies each export. It never starts writing or image generation.
+For cloud batches run the following command after the narration agent finishes. It checks the inputs, renders the videos and verifies each export. In standalone mode it also runs narration when required. It never starts writing or image generation.
 
 ```bash
 python3 -m reels.studio "$BATCH" finish

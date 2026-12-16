@@ -19,7 +19,7 @@ from reels.common import read, save
 def fixture(prompt, schema=None):
     cfg = json.loads(prompt.splitlines()[-1])
     if "episodes" in cfg:
-        return {"items": [{"id": shot["id"], "content": "Garden path at " + shot["id"]}
+        return {"items": [{"id": shot["id"], "content": "Garden path at " + shot["id"], "reference": "none"}
                           for episode in cfg["episodes"] for shot in episode["shots"]]}
     items = []
     for name in cfg["ids"]:
@@ -79,9 +79,9 @@ class StudioTests(unittest.TestCase):
         return self.stage("work-cloud", file=Path(job["job"]))
 
     @patch.object(astra, "write", side_effect=AssertionError("Unexpected CLI writer"))
-    def test_three_batch_assignments_with_multiple_pages_each(self, cli):
+    def test_four_batch_assignments_with_multiple_pages_each(self, cli):
         self.config(count=3, writer_group=1)
-        self.assertEqual(self.stage("estimate")["cloud_agent_assignments"], 3)
+        self.assertEqual(self.stage("estimate")["cloud_agent_assignments"], 4)
         source = self.root / "brief.json"
         for role in ("script_writer", "prompt_writer"):
             job = self.stage("cloud")
@@ -113,7 +113,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(job["target"], 6)
         self.assertNotIn("requests", job)
         imported = []
-        for count in (4, 2):
+        for count in [1] * 6:
             page = self.worker(job)
             self.assertEqual(page["stage"], "illustrate")
             self.assertEqual(len(page["shots"]), count)
@@ -124,6 +124,18 @@ class StudioTests(unittest.TestCase):
                 imported.append(shot)
         self.assertEqual(len(set(imported)), 6)
         self.assertEqual(self.worker(job)["stage"], "stage_complete")
+        voice = self.stage("cloud")
+        self.assertEqual(voice["agent"], "gemini_narrator")
+        with self.assertRaisesRegex(ValueError, "Gemini"):
+            self.stage("finish")
+        def record(root, items, cfg):
+            for item in items:
+                folder = root / "jobs" / item["id"] / "voice"
+                folder.mkdir()
+                save(folder / "manifest.json", [{"audio": "mock.wav"}])
+        with patch.object(narration, "run", side_effect=record) as speak:
+            self.assertEqual(self.worker(voice)["stage"], "stage_complete")
+            speak.assert_called_once()
         self.assertEqual(self.stage("cloud")["stage"], "ready_to_finish")
         cli.assert_not_called()
 
@@ -131,21 +143,67 @@ class StudioTests(unittest.TestCase):
         self.config(count=3)
         self.write()
         job = self.stage("cloud", limit=3)
-        page = self.worker(job)
-        self.assertEqual(len(page["shots"]), 3)
-        for i, shot in enumerate(page["shots"]):
+        for i in range(3):
+            page = self.worker(job)
+            shot, = page["shots"]
             path = self.parent / "img.png"
             path.write_bytes(png(i))
             self.stage("accept-image", shot=shot, file=path)
             if i == 0:
                 self.assertEqual(self.stage("cloud"), job)
-                self.assertEqual(self.worker(job)["shots"], page["shots"][1:])
+                self.assertEqual(self.worker(job)["shots"], ["REEL-001-0002"])
         self.assertEqual(self.worker(job)["stage"], "stage_complete")
         self.assertEqual(self.stage("cloud"), {"stage": "preview_complete", "target": 3})
         more = self.stage("cloud", limit=6)
         with self.assertRaisesRegex(ValueError, "Stale"):
             self.worker(job)
-        self.assertEqual(self.worker(more)["shots"], ["REEL-002-0002", "REEL-003-0001", "REEL-003-0002"])
+        self.assertEqual(self.worker(more)["shots"], ["REEL-002-0002"])
+
+    def test_lazy_groups_and_prompt_isolation(self):
+        self.config(count=23)
+        job = self.stage("cloud")
+        for size in (10, 10, 3):
+            page = self.worker(job)
+            self.assertEqual(len(page["data"]["ids"]), size)
+            data = {**read(page["guide"])["defaults"], **page["data"]}
+            save(page["answer"], fixture(json.dumps(data)))
+        self.assertEqual(self.worker(job)["stage"], "stage_complete")
+        job = self.stage("cloud")
+        for i in range(23):
+            page = self.worker(job)
+            episode, = page["data"]["episodes"]
+            self.assertEqual(episode["title"], f"Episode REEL-{i+1:03d}")
+            save(page["answer"], fixture(json.dumps(page["data"])))
+        self.assertEqual(self.worker(job)["stage"], "stage_complete")
+
+    def test_continuity_checks_prior_frame_and_resets_for_next_video(self):
+        self.config(count=2)
+        def linked(prompt, schema=None):
+            result = fixture(prompt)
+            if schema == astra.PROMPTS:
+                result["items"][1]["reference"] = "previous"
+            return result
+        with patch.object(astra, "write", side_effect=linked):
+            self.stage("write")
+        job = self.stage("cloud")
+        first = read(self.worker(job)["request"])
+        self.assertEqual(len(first["requests"]), 1)
+        path = self.parent / "test.png"
+        path.write_bytes(png(1))
+        with self.assertRaisesRegex(ValueError, "previous frame"):
+            self.stage("accept-image", shot="REEL-001-0002", file=path)
+        self.stage("accept-image", shot="REEL-001-0001", file=path)
+        prior = self.root / "images/REEL-001/REEL-001-0001.png"
+        second = read(self.worker(job)["request"])
+        self.assertEqual(second["references"], first["references"] + [str(prior)])
+        prior.write_bytes(png(3))
+        with self.assertRaisesRegex(ValueError, "Changed previous"):
+            self.worker(job)
+        prior.write_bytes(png(1))
+        path.write_bytes(png(2))
+        self.stage("accept-image", shot="REEL-001-0002", file=path)
+        third = read(self.worker(job)["request"])
+        self.assertEqual(third["references"], first["references"])
 
     def test_wrong_job_and_premature_finish(self):
         job = self.stage("cloud")
@@ -243,6 +301,8 @@ class StudioTests(unittest.TestCase):
             self.stage("write-cloud")
         del prompts["items"][0]["voice"]
         save(pending["answer"], prompts)
+        last = self.stage("write-cloud")
+        save(last["answer"], fixture(read(last["request"])["prompt"]))
         self.assertTrue(self.stage("write-cloud")["writing_complete"])
 
     def test_cloud_rejects_changed_narration_or_misassigned_shots(self):
@@ -339,9 +399,8 @@ class StudioTests(unittest.TestCase):
         self.config(count=2)
         def bad(prompt, schema=None):
             reply = fixture(prompt)
-            if schema == astra.PROMPTS:
-                a, b = reply["items"][1:3]
-                b["content"] = " " + a["content"].upper() + "!"
+            if schema == astra.PROMPTS and reply["items"][0]["id"].startswith("REEL-002"):
+                reply["items"][0]["content"] = " GARDEN PATH AT REEL-001-0002!"
             return reply
         with patch.object(astra, "write", side_effect=bad):
             with self.assertRaisesRegex(ValueError, "Duplicate image prompt"):
@@ -471,6 +530,10 @@ class StudioTests(unittest.TestCase):
             with patch("reels.gemini.aligner", return_value=(None, [])), \
                     patch("reels.gemini.synthesize", return_value=audio(3.5)) as synth, \
                     patch("reels.gemini.align", return_value=times):
+                job = self.stage("cloud")
+                self.assertEqual(job["agent"], "gemini_narrator")
+                self.assertEqual(self.worker(job)["stage"], "stage_complete")
+                self.assertEqual(self.stage("cloud")["stage"], "ready_to_finish")
                 self.assertEqual(self.stage("finish")["finished"], 1)
                 self.assertEqual(self.stage("cloud")["stage"], "complete")
                 next((self.root / "videos").glob("*.mp4")).unlink()

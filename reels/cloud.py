@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import artwork, astra, batch, cloud_writer, planning
+from . import artwork, astra, batch, cloud_writer, gemini, narration, planning
 from .common import read, save, signature
 
 
@@ -47,6 +47,8 @@ def assignment(root, cfg, role):
         job.update(tool="GPT Image", source=str(root / "image-prompts.json"),
                    references=list(cfg["references"]), output=str(root / "images"),
                    target=image_target(root, cfg))
+    elif role == "gemini_narrator":
+        job.update(tool=gemini.MODEL, source=str(root / "plan.json"), output=str(root / "jobs"))
     else:
         raise ValueError("Unknown or incompatible agent")
     return job
@@ -71,13 +73,16 @@ def dispatch(root, cfg, limit):
                     return {"stage": "complete", "videos": cfg["count"], "output": str(root / "videos")}
             except FileNotFoundError:
                 pass  # A missing export can be relinked by finish.
-        if cfg["image_source"] == "api":
-            return {"stage": "api_images" if next(artwork.pending(root), None) else "ready_to_finish"}
-        if not artwork.next_images(root, cfg, 1, stop_after=target)["requests"]:
-            if target < cfg["count"] * cfg["shots"]:
-                return {"stage": "preview_complete", "target": target}
+        if artwork.next_images(root, cfg, 1, stop_after=target)["requests"]:
+            if cfg["image_source"] == "api":
+                return {"stage": "api_images"}
+            role = "image_generator"
+        elif target < cfg["count"] * cfg["shots"]:
+            return {"stage": "preview_complete", "target": target}
+        elif all((root / "jobs" / name / "voice/manifest.json").is_file() for name in planning.ids(cfg)):
             return {"stage": "ready_to_finish"}
-        role = "image_generator"
+        else:
+            role = "gemini_narrator"
     elif (root / "scripted.json").exists():
         role = "prompt_writer"
     else:
@@ -115,8 +120,16 @@ def work(root, cfg, path):
     role = job["agent"]
     if job != assignment(root, cfg, role) or path != job_path(root, job):
         raise ValueError("Stale or modified cloud job. Resume from cloud.")
-    if role == "image_generator":
-        packet = artwork.cloud_request(root, cfg, 4, stop_after=job["target"])
+    if role == "gemini_narrator":
+        if image_target(root, cfg) < job["shots"]:
+            raise ValueError("Finish the image preview before narration")
+        items = planning.ready(root, cfg)
+        artwork.materialize(root, cfg, items, verify=True)
+        narration.run(root, items, cfg)
+        if any(not (root / "jobs" / item["id"] / "voice/manifest.json").is_file() for item in items):
+            raise ValueError("Gemini narration incomplete")
+    elif role == "image_generator":
+        packet = artwork.cloud_request(root, cfg, 1, stop_after=job["target"])
         if packet["stage"] != "images_complete":
             return {"stage": "illustrate", "request": packet["request"], "shots": packet["shots"]}
     else:

@@ -13,8 +13,9 @@ def reference_edit(fields, references):
     for key, value in fields.items():
         parts.append(f'Content-Disposition: form-data; name="{key}"\r\n\r\n{value}'.encode())
     for index, data in enumerate(references):
-        header = (f'Content-Disposition: form-data; name="image[]"; filename="ref{index}.jpg"\r\n'
-                  'Content-Type: image/jpeg\r\n\r\n')
+        ext, mime = ("png", "png") if data.startswith(b"\x89PNG") else ("jpg", "jpeg")
+        header = (f'Content-Disposition: form-data; name="image[]"; filename="ref{index}.{ext}"\r\n'
+                  f'Content-Type: image/{mime}\r\n\r\n')
         parts.append(header.encode() + data)
     marker = b"--" + boundary.encode()
     body = b"".join(marker + b"\r\n" + part + b"\r\n" for part in parts)

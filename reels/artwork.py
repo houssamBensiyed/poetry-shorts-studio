@@ -98,11 +98,28 @@ def remember(root, cfg, folder):
     return {"prior_files_checked": processed}
 
 
-def api_image(cfg, shot):
+def references(root, cfg, shot):
+    refs = list(cfg["references"])
+    if "previous" in shot:
+        key = shot["previous"]
+        if not shot["index"] or key != f"{shot['video']}-{shot['index']:04d}":
+            raise ValueError("Invalid same-video continuity link")
+        prior = planning.checked_shot(root, cfg, key)
+        path, receipt = paths(root, prior)
+        if not path.is_file() or not receipt.is_file():
+            raise ValueError(f"Accept the previous frame {key} first")
+        saved = read(receipt)
+        if any(saved.get(k) != v for k, v in prior.items()) or planning.digest(path.read_bytes()) != saved["sha256"]:
+            raise ValueError(f"Changed previous frame {key}")
+        refs.append(str(path))
+    return refs
+
+
+def api_image(root, cfg, shot):
     values = {"model": MODEL, "prompt": shot["prompt"], "quality": cfg["quality"],
               "size": cfg["size"], "output_format": "png"}
-    references = [Path(p).read_bytes() for p in cfg["references"]]
-    result = (footage.reference_edit(values, references) if references
+    refs = [Path(p).read_bytes() for p in references(root, cfg, shot)]
+    result = (footage.reference_edit(values, refs) if refs
               else openai("images/generations", values))
     return decode(result["data"][0]["b64_json"])
 
@@ -123,6 +140,7 @@ def pending(root):
 def next_images(root, cfg, limit, *, stop_after=None):
     marker = planning.check_marker(root, cfg)
     requests = []
+    refs = list(cfg["references"])
     for index, (key, checksum) in enumerate(marker["episodes"].items()):
         offset = index * cfg["shots"]
         if stop_after is not None and offset >= stop_after:
@@ -136,12 +154,18 @@ def next_images(root, cfg, limit, *, stop_after=None):
             if stop_after is not None and offset + shot["index"] >= stop_after:
                 break
             if not paths(root, shot)[1].is_file():
+                if "previous" in shot:
+                    if requests:
+                        limit = len(requests)
+                        break
+                    refs = references(root, cfg, shot)
+                    limit = 1
                 requests.append(shot)
                 if len(requests) == limit:
                     break
         if len(requests) == limit:
             break
-    return {"references": list(cfg["references"]), "size": cfg["size"], "quality": cfg["quality"],
+    return {"references": refs, "size": cfg["size"], "quality": cfg["quality"],
             "requests": requests}
 
 
@@ -166,6 +190,8 @@ def cloud_request(root, cfg, limit, *, stop_after=None):
 
 
 def accept(root, cfg, db, shot, data):
+    if "previous" in shot:
+        references(root, cfg, shot)
     path, receipt = paths(root, shot)
     hashes = fingerprint(data)
     width, height = hashes[-1]
@@ -199,7 +225,7 @@ def generate(root, cfg, limit=None):
                 break
             path, _ = paths(root, shot)
             # Recover a PNG saved just before a crash, without a second API call.
-            data = path.read_bytes() if path.exists() else api_image(cfg, shot)
+            data = path.read_bytes() if path.exists() else api_image(root, cfg, shot)
             try:
                 accept(root, cfg, db, shot, data)
             except ValueError as exc:

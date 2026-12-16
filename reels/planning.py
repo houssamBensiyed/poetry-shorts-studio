@@ -72,8 +72,14 @@ def profile(root):
         raise ValueError("Decrease shot_seconds to stay within the speech budget per shot")
     if cfg["words"] < cfg["shots"]:
         raise ValueError("Increase shot_seconds to allow at least one word per scene")
-    # Bound outgoing packets by both narration length and prompt volume.
-    cfg["writer_group"] = min(cfg["writer_group"], max(1, 1600 // (cfg["words"] + cfg["shots"] * 35)))
+    # Prompt volume no longer limits the number of scripts in a writing request.
+    requested = cfg["writer_group"]
+    capacity = max(1, 1600 // (cfg["words"] + 2 * cfg["shots"]))
+    cfg["writer_group"] = min(requested, 10, capacity) if section_count(cfg) == 1 else 1
+    if (root / "profile.json").exists():
+        legacy = min(requested, max(1, 1600 // (cfg["words"] + cfg["shots"] * 35)))
+        if read(root / "profile.json").get("writer_group") == legacy:
+            cfg["writer_group"] = legacy
     return cfg
 
 
@@ -91,12 +97,12 @@ def estimate(cfg):
     sections = section_count(cfg)
     calls = (cfg["count"] * (1 + sections) if sections > 1
              else math.ceil(cfg["count"] / cfg["writer_group"]))
-    prompt_calls = cfg["count"] * sections if sections > 1 else calls
+    prompt_calls = cfg["count"] * sections
     rate = max(6000, min(12000, int(300000 / (cfg["duration_seconds"] + 1) - 160)))
     return {"writer": cfg["writer"], "format": cfg["format"], "aspect": cfg["aspect"],
             "videos": cfg["count"], "seconds_each": cfg["duration_seconds"],
             "words_each": cfg["words"], "scenes_each": cfg["shots"],
-            "cloud_agent_assignments": 3 if cfg["image_source"] == "codex" else 2,
+            "cloud_agent_assignments": 4 if cfg["image_source"] == "codex" else 3,
             "script_calls": calls, "prompt_calls": prompt_calls, "writer_calls": calls + prompt_calls,
             "new_images": cfg["count"] * cfg["shots"], "image_source": cfg["image_source"],
             "total_seconds": seconds,
@@ -330,8 +336,14 @@ def prompts(cfg, items):
     for item in items:
         for i, scene in enumerate(item["scenes"]):
             text = cfg["template"].replace("{{CONTENT}}", scene["content"])
-            result.append({"id": prompting.shot_id(item, i), "video": item["id"], "index": i,
-                           "prompt": f"Single full-bleed {cfg['aspect']} image. No typography, text, logo or watermark. {text}"})
+            shot = {"id": prompting.shot_id(item, i), "video": item["id"], "index": i}
+            if scene.get("reference") == "previous":
+                if not i:
+                    raise ValueError("A first shot cannot reference a previous frame")
+                shot["previous"] = prompting.shot_id(item, i-1)
+                text += " Use the last attached frame for continuity of subjects and setting. Change the composition and action."
+            shot["prompt"] = f"Single full-bleed {cfg['aspect']} image. No typography, text, logo or watermark. {text}"
+            result.append(shot)
     return result
 
 

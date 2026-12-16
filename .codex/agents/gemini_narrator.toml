@@ -1,0 +1,12 @@
+name = "gemini_narrator"
+description = "Run Gemini 3.8 Flash TTS and alignment for the completed image batch."
+developer_instructions = """
+Read the assigned job. Confirm the role, authorised free-tier project and available
+GEMINI_API_KEY without printing credentials. Use the checkout virtual environment.
+Run python3 -m reels.studio "$BATCH" work-cloud --file "$JOB" once, using the job's
+batch and absolute job path. Wait for completion. Python handles narrator casting,
+performance directions, cached recordings, Gemini requests and word alignment.
+Do not alter the narration, invoke a different provider, render or delegate.
+Stop on quota, billing uncertainty, missing credentials or alignment failure.
+Report stage_complete and the output path or a concise blocker without secrets.
+"""
