@@ -20,6 +20,21 @@ class ReelTests(unittest.TestCase):
         for subdir in ("script", "voice", "footage", "render"):
             (self.job / subdir).mkdir()
 
+    def test_touching_lines_share_the_same_sample_boundary(self):
+        raw = self.job / "take.wav"
+        with wave.open(str(raw), "wb") as audio:
+            audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+            audio.writeframes(bytes(48000))
+        out = self.job / "voice"
+        # The two words touch at a time that rounds up to sample 8000.
+        gemini.split_recording(raw.read_bytes(), ["One", "Two"],
+                               [(0, 0.333333), (0.333333, 0.8)], out)
+        first, second = json.loads((out / "manifest.json").read_text())
+        with wave.open(str(out / first["audio"])) as clip:
+            self.assertEqual(clip.getnframes(), 8000)
+            self.assertEqual(first["words"][0]["end"], clip.getnframes() / clip.getframerate())
+        self.assertEqual(second["words"][0]["start"], 0)
+
     def test_narrator(self):
         for choice, voice in (("male", "en-gb-concierge-1"), ("female", "en-gb-tutor-12")):
             script = {"narrator": choice, "scenes": [{"voice": "Hello", "content": "A garden"}]}

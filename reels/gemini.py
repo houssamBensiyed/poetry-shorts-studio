@@ -195,7 +195,9 @@ def split_recording(recording, lines, timings, out):
             words = []
             for label in labels:
                 begin, end = timings[word_index]
-                words.append({"text": label, "start": begin - start / rate, "end": end - start / rate})
+                # Use the same sample clock as the WAV cut to avoid tiny negative offsets.
+                words.append({"text": label, "start": (round(begin * rate) - start) / rate,
+                              "end": (round(end * rate) - start) / rate})
                 word_index += 1
 
             # Split in the silence between phrases, keeping the breath before the next line.
