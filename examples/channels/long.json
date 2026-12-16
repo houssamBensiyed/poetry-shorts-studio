@@ -1,0 +1,15 @@
+{
+  "channel": "Field Notes",
+  "handle": "@FieldNotes",
+  "brief": "Nature essays for curious adults. Follow one observable natural phenomenon per episode, from an opening question to a specific explanation. Avoid unverified claims.",
+  "format": "long",
+  "count": 270,
+  "duration_seconds": 600,
+  "shot_seconds": 15,
+  "voice_direction": "Clear British field documentary narration, patient and precise. Let the listener picture each example.",
+  "image_source": "codex",
+  "style": {
+    "template": "One natural history photograph for a {{ASPECT}} frame. Restrained colour, real daylight, fine detail and a single legible action. Keep the subject inside the centre crop. {{CONTENT}}"
+  },
+  "music": "none"
+}

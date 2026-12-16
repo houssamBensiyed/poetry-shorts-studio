@@ -1,12 +1,23 @@
 # Poetry Shorts Studio
 
-Turn a brief into an illustrated vertical reel with narration, word-by-word captions and optional publishing through Buffer.
+Produce private batches of vertical reels or landscape videos for a channel and duration you choose. GPT-6.3 Astra writes the scripts and image prompts first. GPT Image illustrates the finished plan. Codex manages the saved images, narration, captions, music and FFmpeg exports.
 
-## Private Lyrune batches
+## Start a new channel batch
 
-[Codex instructions](AGENTS.md) cover writing, casting, generating, checking and resuming a collection. The public demos below are earlier exports. The current renderer uses direct cuts, varied pauses and piano arrangements timed to each reading.
+Follow the **[production guide](STUDIO.md)** or give Codex a channel, topic, format, count and duration. Use the [15-second reel example](examples/channels/reels.json) or the [10-minute landscape example](examples/channels/long.json). Both default to 270 videos. Each scene gets a separate image, with duplicate checks across sibling productions of the same channel.
 
-Use a fresh folder outside this checkout. Set `BATCH` to that folder. Have Codex write `plan.json` there as an array of script objects following [the examples](examples/prompts). Add a unique string `id` and a `description` with at most five hashtags to each. The batch workflow uses that description as the social caption. A scene can use a local painting by setting `plate` to its PNG or JPEG filename in `$BATCH/plates/`. Set it for every scene of that reel. Without local plates, the footage command calls the image API.
+```bash
+BATCH="$(mktemp -d ../production-XXXXXXXX)"
+cp examples/channels/reels.json "$BATCH/brief.json"
+# Set the channel, duration and budget in the copied brief.
+python3 -m reels.studio "$BATCH" estimate
+```
+
+The estimate makes no AI requests. The [Codex instructions](AGENTS.md) describe how to run the stages, resume a partial batch and keep unreleased work private. A batch never publishes to social media.
+
+## Existing Lyrune projects
+
+Use the following compatibility commands only for older private folders that already contain a `plan.json` with local plates or image API scenes. This older runner accepts reused plates and does not enforce the new writing and image checks. It outputs vertical video at the recorded voice length.
 
 ```bash
 python3 -m reels.batch "$BATCH" plan
@@ -112,10 +123,10 @@ Each command runs one stage and returns a JSON result. Footage and voice both re
 
 ## Run a reel
 
-Use Linux or macOS, Python 3.10+, FFmpeg with libass and libx264, ffprobe, and Liberation Mono Bold Italic (Open Sans Bold for the optional pop preset). Run commands from the directory containing `reels/`. Install NumPy for the score and timing code, install PocketSphinx for the Gemini voice workflow and set `GEMINI_API_KEY` and `OPENAI_API_KEY` in the environment.
+Use Linux or macOS, Python 3.10+, FFmpeg with libass and libx264, ffprobe, and Liberation Mono Bold Italic (Open Sans Bold for the optional pop preset). Run commands from the directory containing `reels/`. Sign in to the Codex CLI with access to GPT-6.3 Astra for writing. Set `GEMINI_API_KEY` for speech and `OPENAI_API_KEY` for this single-job image API command.
 
 ```bash
-python3 -m pip install pocketsphinx==5.0.4 numpy
+python3 -m pip install -r requirements.txt
 python3 -m reels --job jobs/eclipse script --brief "Write a quiet twenty-second poem about a solar eclipse. Use plain spoken English and spell out numbers."
 python3 -m reels --job jobs/eclipse footage
 python3 -m reels --job jobs/eclipse voice --gemini
@@ -125,7 +136,7 @@ python3 -m reels --job jobs/eclipse publish --organization ORG_ID --channel CHAN
 
 | Workflow | Inputs and configuration | Output inside the job |
 | --- | --- | --- |
-| Script | Brief, audience, duration. Set `OPENAI_API_KEY`. Optional `SCRIPT_MODEL`. | `script/script.json` with title, narrator, performance direction, piano cue, social caption and ordered scenes containing `voice` and `content`. |
+| Script | Brief, audience, duration. Codex CLI with `gpt-6.3-astra`. | `script/script.json` with title, narrator, performance direction, piano cue, social caption and ordered scenes containing `voice` and `content`. |
 | Footage | Script, style JSON, `OPENAI_API_KEY`. Optional `IMAGE_MODEL`. | `footage/` with a PNG per scene, exact prompts, model and style snapshot. |
 | Voice | Use `--gemini` with `GEMINI_API_KEY`. Without a provider flag, set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` or pass `--adapter`. | `voice/` with audio per scene and a manifest of word text, start and end in seconds relative to that scene. |
 | Render | Script, footage, voice and optional music and film overlay. | `render/reel.mp4`, 1080 × 1920 at 30 fps, H.264/AAC, with burned-in captions. |

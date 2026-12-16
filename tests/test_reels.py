@@ -88,11 +88,9 @@ class ReelTests(unittest.TestCase):
         self.assertIsNone(piano.soundtrack({}))
         with self.assertRaises(ValueError):
             piano.soundtrack({"piano_cue": "/tmp/some-file"})
-        with patch("reels.script.openai", return_value={
-            "choices": [{"message": {"content": json.dumps(job)}}]
-        }) as generate:
+        with patch("reels.script.astra.write", return_value=job) as generate:
             script.run("A first flat", self.job / "script", ["august"])
-            self.assertNotIn("august", generate.call_args.args[1]["messages"][0]["content"])
+            self.assertNotIn("august", generate.call_args.args[0])
             with self.assertRaises(ValueError):
                 script.run("A first flat", self.job / "script", ["lamplight"])
 

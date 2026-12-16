@@ -18,24 +18,31 @@ FIELDS = ("id", "title", "description")
 STAGES = ("script", "voice", "footage", "render")
 
 
+def validate_header(item, cues):
+    if not all(isinstance(item.get(key), str) and item[key].strip() for key in FIELDS):
+        raise ValueError("Each script needs id, title and description strings")
+    name = item["id"]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
+        raise ValueError(f"Unsafe reel ID {name!r}")
+    tags = re.findall(r"(?<!\S)#\w+(?!\w)", item["description"])
+    if len(tags) != item["description"].count("#") or len(tags) > 5:
+        raise ValueError(f"{name} needs at most five hashtags")
+    if item.get("piano_cue") not in cues or item.get("narrator") not in gemini.PROFILES:
+        raise ValueError(f"{name} needs a valid piano cue and narrator")
+    if not item.get("performance_direction", "").strip():
+        raise ValueError(f"{name} needs acting notes")
+
+
 def validate(items):
     if not isinstance(items, list) or not items:
         raise ValueError("Supply a JSON array of scripts")
     seen = set()
-    cues = piano.library()
+    cues = set(piano.library()) | {"none"}
     for item in items:
-        if not all(isinstance(item.get(key), str) and item[key].strip() for key in FIELDS):
-            raise ValueError("Each script needs id, title and description strings")
+        validate_header(item, cues)
         name = item["id"]
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
-            raise ValueError(f"Unsafe reel ID {name!r}")
-        tags = re.findall(r"(?<!\S)#\w+(?!\w)", item["description"])
-        if len(tags) != item["description"].count("#") or len(tags) > 5:
-            raise ValueError(f"{name} needs at most five hashtags")
-        if item.get("piano_cue") not in cues or item.get("narrator") not in gemini.PROFILES:
-            raise ValueError(f"{name} needs a valid piano cue and narrator")
-        if not item.get("performance_direction", "").strip() or not item.get("scenes"):
-            raise ValueError(f"{name} needs acting notes and scenes")
+        if not item.get("scenes"):
+            raise ValueError(f"{name} needs scenes")
         for scene in item["scenes"]:
             if not all(isinstance(scene.get(k), str) and scene[k].strip() for k in ("voice", "content")):
                 raise ValueError(f"Missing voice or content in {name}")
@@ -118,6 +125,8 @@ def process(root, item, handle, stage):
 
 
 def run(root, stage, handle="@Lyrune", ids=(), take_size=1):
+    if (root / "profile.json").exists() or (root / "written.json").exists():
+        raise ValueError("This is a studio production. Use python3 -m reels.studio.")
     if not 1 <= take_size <= 20 or (take_size > 1 and stage != "voice"):
         raise ValueError("Use --take-size 2 through 20 only with the voice stage")
     items = read(root / "plan.json")

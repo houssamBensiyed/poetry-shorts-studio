@@ -1,6 +1,5 @@
-import json
-import os
-from .common import openai, pause_marks, save
+from . import astra
+from .common import pause_marks, save
 from .piano import library
 
 
@@ -16,10 +15,9 @@ For poetry, allow around 100 spoken words per minute. Use literary phrasing and
 one clear image per breath. Let ordinary early details flow, with a brief catch in
 the voice when their meaning changes. Reserve the longest silence for the final line.
 Choose where the narrator goes quiet and which feeling returns after the pause.
-For a deliberate beat inside a spoken line you may add speech_pauses to its scene.
-Map a unique exact phrase (including punctuation) to "short" for a distinct pause or
-"linger" for a slight hesitation. Example: {"voice":"The books, the records.",
-"speech_pauses":{"books,":"short"}}. Leave most lines unmarked. Never mark a line ending.
+For a deliberate beat inside a spoken line, add a pause object to the scene's pauses array.
+Set phrase to a unique exact phrase (including punctuation), and kind to "short" or "linger".
+Use an empty array for most scenes. Never mark a line ending.
 Choose a piano_cue for the feeling beneath the final line and the pace of the voice. Respect cue exclusions in the brief.
 Set narrator to "female" when the protagonist is a woman or girl and "male" otherwise.
 Follow explicit casting choices in the brief. Spell out numbers for speech. Each scene has voice (exact spoken
@@ -33,12 +31,12 @@ to the art director. Keep each beat to one short spoken sentence."""
     if not cues:
         raise ValueError("No piano cues left in this selection")
     direction += "\nPiano library\n" + "\n".join(f"{k} — {v['mood']}" for k, v in cues.items())
-    result = openai("chat/completions", {
-        "model": os.getenv("SCRIPT_MODEL", "gpt-4.1-mini"),
-        "response_format": {"type": "json_object"},
-        "messages": [{"role": "system", "content": direction},
-                     {"role": "user", "content": brief}]})
-    script = json.loads(result["choices"][0]["message"]["content"])
+    pause = astra.record(phrase=astra.TEXT, kind={"type": "string", "enum": ["short", "linger"]})
+    scene = astra.record(voice=astra.TEXT, content=astra.TEXT, pauses=astra.array(pause))
+    schema = astra.record(title=astra.TEXT, social_caption=astra.TEXT, narrator=astra.CAST,
+                          performance_direction=astra.TEXT, piano_cue=astra.TEXT, scenes=astra.array(scene))
+    script = astra.write(direction + "\nDo not use tools. Write an original GPT Image prompt in each content field."
+                         + "\nBrief\n" + brief, schema)
     if not isinstance(script.get("social_caption"), str) or not script.get("scenes"):
         raise ValueError("Incomplete script response")
     if script.get("narrator") not in ("male", "female"):
@@ -50,5 +48,10 @@ to the art director. Keep each beat to one short spoken sentence."""
     for scene in script["scenes"]:
         if not all(isinstance(scene.get(k), str) and scene[k].strip() for k in ("voice", "content")):
             raise ValueError("Incomplete scene")
+        pauses = scene.pop("pauses", [])
+        if pauses:
+            scene["speech_pauses"] = {p["phrase"]: p["kind"] for p in pauses}
+            if len(scene["speech_pauses"]) != len(pauses):
+                raise ValueError("Repeated pause anchor")
         pause_marks(scene)
     save(out / "script.json", script)

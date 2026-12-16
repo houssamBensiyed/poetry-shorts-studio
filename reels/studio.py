@@ -1,0 +1,152 @@
+"""Codex batch workflow for private channel productions. No publishing stage."""
+import argparse
+import fcntl
+import json
+import os
+import shutil
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
+
+from . import artwork, batch, narration, planning, render
+from .common import read, save
+
+STAGES = ("estimate", "remember", "write", "next-images", "accept-image", "images", "voice", "render",
+          "verify", "status", "run")
+
+
+def status(root, cfg):
+    total = cfg["count"] * cfg["shots"]
+    return {
+        "videos": cfg["count"], "scripts": sum(1 for _ in (root / "writing").glob("*.json")),
+        "writing_complete": (root / "written.json").is_file(),
+        "images": sum(1 for _ in (root / "images").glob("*/*.json")), "required_images": total,
+        "voices": sum(1 for _ in (root / "jobs").glob("*/voice/manifest.json")),
+        "finished": sum(1 for _ in (root / "videos").glob("*.mp4")),
+    }
+
+
+def inspect(movie, cfg):
+    info = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_streams", "-of", "json", movie]))
+    streams = {s["codec_type"]: s for s in info["streams"]}
+    v, a = streams["video"], streams["audio"]
+    seconds = cfg["duration_seconds"]
+    if ((v["width"], v["height"]) != render.dimensions(cfg["format"] == "long")
+            or v["codec_name"] != "h264" or a["codec_name"] != "aac"
+            or int(v["nb_frames"]) != seconds * render.FPS
+            or abs(float(v["duration"]) - seconds) > .001
+            or abs(float(a["duration"]) - seconds) > 1 / render.FPS):
+        raise ValueError(f"Failed format or duration check: {movie}")
+    return {"frames": int(v["nb_frames"]), "seconds": seconds, "width": v["width"],
+            "height": v["height"], "bytes": movie.stat().st_size}
+
+
+def export(root, cfg, item, verify=False):
+    name = item["id"]
+    job = root / "jobs" / name
+    out = job / "render"
+    destination = root / "videos" / f"{name}.mp4"
+    if not (job / "voice/manifest.json").is_file():
+        raise ValueError(f"Missing narration for {name}. Run voice first.")
+    if not out.exists() and not verify:
+        with TemporaryDirectory(dir=job) as tmp:
+            stage = Path(tmp) / "render"
+            stage.mkdir()
+            render.run(job, stage, cfg["captions"], handle=cfg["handle"],
+                       landscape=cfg["format"] == "long", duration=cfg["duration_seconds"])
+            report = inspect(stage / "reel.mp4", cfg)
+            save(stage / "check.json", report)
+            stage.rename(out)
+    master = out / "reel.mp4"
+    if not destination.exists() and not verify:
+        destination.parent.mkdir(exist_ok=True)
+        os.link(master, destination)
+    if not destination.is_file() or not destination.samefile(master):
+        raise ValueError(f"Missing or unrelated video: {name}")
+    if verify and inspect(destination, cfg) != read(out / "check.json"):
+        raise ValueError(f"Changed output: {name}")
+
+
+def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
+    root = root.resolve()
+    cfg = planning.profile(root)
+    if stage not in STAGES:
+        raise ValueError(f"Unknown stage: {stage}")
+    if stage == "estimate":
+        return {**planning.estimate(cfg), "disk_free_gb": round(shutil.disk_usage(root).free / 1e9, 2)}
+    if stage == "status":
+        return status(root, cfg)
+    if limit is not None and (limit < 1 or stage not in ("write", "images", "next-images")):
+        raise ValueError("Use a positive --limit with write, images or next-images")
+    if ids and (stage not in ("voice", "render", "verify") or set(ids) - set(planning.ids(cfg))):
+        raise ValueError("Use valid --ids with voice, render or verify")
+    if stage == "remember" and not file:
+        raise ValueError("Specify the earlier image directory with --file")
+    if stage == "accept-image" and not (shot and file):
+        raise ValueError("Supply --shot ID and --file PATH")
+    if root.is_relative_to(Path(__file__).resolve().parents[1]):
+        raise ValueError("Create a private batch directory outside the studio checkout")
+    with (root / ".batch.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if stage == "remember":
+            if (root / "images").exists():
+                raise ValueError("Index previous artwork before generating new images")
+            return artwork.remember(root, cfg, file)
+        if stage in ("write", "run"):
+            if not (root / "profile.json").exists() and (root / "plan.json").exists():
+                raise ValueError("An unrelated plan exists. Use a fresh batch directory.")
+            batch.write_once(root / "profile.json", cfg)
+            planning.write(root, cfg, limit)
+            if stage == "write":
+                return status(root, cfg)
+        if stage == "accept-image":
+            artwork.ingest(root, cfg, shot, file)
+            return {"accepted": shot}
+        if stage == "next-images":
+            return artwork.next_images(root, cfg, limit or 1)
+        items = planning.ready(root, cfg)
+        if stage in ("images", "run"):
+            if cfg["image_source"] == "api":
+                artwork.generate(root, cfg, limit)
+            elif next(artwork.pending(root), None):
+                return {"stage": "waiting_for_gpt_image", **artwork.next_images(root, cfg, 1)}
+            if stage == "images":
+                return status(root, cfg)
+        artwork.materialize(root, cfg, items, verify=stage in ("run", "verify", "render"))
+        selected = [i for i in items if not ids or i["id"] in ids]
+        if stage in ("voice", "run"):
+            narration.run(root, selected, cfg)
+        if stage in ("render", "run", "verify"):
+            for item in selected:
+                try:
+                    export(root, cfg, item, verify=stage == "verify")
+                except Exception as exc:
+                    raise RuntimeError(f"{item['id']}: {exc}") from exc
+        return status(root, cfg)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="Private batch directory with brief.json")
+    parser.add_argument("stage", choices=STAGES)
+    parser.add_argument("--ids", nargs="+", default=[])
+    parser.add_argument("--limit", type=int, help="Maximum writer groups or image requests")
+    parser.add_argument("--shot")
+    parser.add_argument("--file", type=Path)
+    args = parser.parse_args()
+    try:
+        result = execute(args.folder, args.stage, limit=args.limit, ids=args.ids,
+                         shot=args.shot, file=args.file)
+    except HTTPError as exc:
+        error = "Quota or rate limit" if exc.code == 429 else f"HTTP {exc.code}"
+        sys.exit(json.dumps({"error": error, "stage": args.stage}))
+    except Exception as exc:
+        sys.exit(json.dumps({"error": str(exc), "stage": args.stage}))
+    print(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
