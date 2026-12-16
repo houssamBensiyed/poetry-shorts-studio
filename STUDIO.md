@@ -4,12 +4,12 @@ Tell Codex the channel, subject, number of videos, format, duration and any crea
 
 Create one private production per format and duration. The examples below are editable starting points. A production only spends provider quota when generation stages are invoked. No stage publishes media.
 
-| Example brief | Each video | Output | Script calls¹ | Prompt calls¹ | New images |
-| --- | --- | --- | ---: | ---: | ---: |
-| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 30 | 30 | 1,080 |
-| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 270 | 270 | 10,800 |
+| Example brief | Each video | Output | Cloud agent assignments | Script pages¹ | Prompt pages¹ | New images |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 3 | 30 | 30 | 1,080 |
+| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 3 | 270 | 270 | 10,800 |
 
-¹ Estimates exclude retries. The second example is 45 hours of video. Allow about **125 GB for MP4s alone** at the configured bitrate cap, plus images, recordings and working space. Use a large volume or several smaller productions with distinct ID prefixes. Keeping those productions under the same parent preserves the channel's duplicate checks. The minimum image count is one per scene. Doubling the second example's shot spacing to 30 seconds cuts that count to 5,400.
+¹ A page is a group of records processed by the same agent. Estimates exclude interruptions and retries. The second example is 45 hours of video. Allow about **125 GB for MP4s alone** at the configured bitrate cap, plus images, recordings and working space. Use a large volume or several smaller productions with distinct ID prefixes. Keeping those productions under the same parent preserves the channel's duplicate checks. The minimum image count is one per scene. Doubling the second example's shot spacing to 30 seconds cuts that count to 5,400.
 
 ## Prepare
 
@@ -43,20 +43,25 @@ Reuse the virtual environment once installed. In a fresh shell, activate it agai
 
 ### Codex Web
 
-The active model runs the following command from the checkout. The user can request the production in ordinary language.
+The active model coordinates one assignment per specialist for the entire production. Run this command from the checkout at the start and after each completed stage.
 
 ```bash
-python3 -m reels.studio "$BATCH" write-cloud
+python3 -m reels.studio "$BATCH" cloud
 ```
 
-On `waiting_for_astra`, read the returned `agent` name and follow [AGENTS.md](AGENTS.md). The command prepares the request. Codex performs the delegation.
+On `delegate`, follow [AGENTS.md](AGENTS.md) and send the returned `job` path to the named agent. The command creates a stable assignment under `cloud/`. Codex performs the delegation. Wait for `stage_complete` before dispatching the next specialist.
 
 1. [script_writer](.codex/agents/script_writer.toml) writes the narration and metadata for the entire batch. Each scene contains only a `voice` line. The studio checks the words, titles and casting, then records the script hashes in `scripted.json`.
 2. [prompt_writer](.codex/agents/prompt_writer.toml) receives narration beats with stable shot IDs. It returns just an ID and `content` for each. The studio checks the IDs and rejects duplicate descriptions, then inserts each accepted description into the fixed style template. A retry requests only outstanding work.
+3. [image_generator](.codex/agents/image_generator.toml) receives the entire `image-prompts.json` queue by path. It imports each original image and continues until the queue or authorised preview is complete.
 
-Each request has its own private `astra/<hash>/request.json` containing a prompt and JSON schema. Only the delegated writer should save `answer.json` beside it. Run `write-cloud` again to validate and advance. The same command resumes after interruptions and leaves completed scripts and long-form sections in place. The model selection comes from Codex. An answer file alone cannot authenticate its author.
+The worker uses the following command repeatedly inside its own session. Set `JOB` to its assigned file path. Shared instructions, channel details and schemas are stored in a reusable guide. Only changing page data and paths need to enter the worker's context. Each writer saves the JSON answer at `answer` before advancing. The image agent reads each returned request file and imports each output before advancing.
 
-Use `status` for separate `scripts`, `prompts` and `images` counts. For a writing-only test, stop when the command returns `"writing_complete": true`. For production, start `images-cloud` after that point. A missing model or a missing shared folder blocks cloud writing. No additional Codex login or OpenAI API key is needed for this route.
+```bash
+python3 -m reels.studio "$BATCH" work-cloud --file "$JOB"
+```
+
+Use `status` for separate `scripts`, `prompts` and `images` counts. For writing only, stop after the second assignment. For production, run `finish` on `ready_to_finish`. A full run needs one tool generation per shot. Large runs can span context compactions or quota resets. Resume with `cloud` in the same folder and reuse the existing agent when possible. The same job stays active until complete. Model selection comes from Codex. An answer file alone cannot authenticate its author.
 
 ### Standalone CLI
 
@@ -82,13 +87,15 @@ For a previous generation outside this workflow, optionally index a directory of
 python3 -m reels.studio "$BATCH" remember --file /path/to/older/illustrations
 ```
 
-For the default Codex route, the orchestrator requests one to four pending shots at a time.
+For a preview, set an absolute cap before starting the image worker. This example allows only the first shot across the whole batch.
 
 ```bash
-python3 -m reels.studio "$BATCH" images-cloud --limit 1
+python3 -m reels.studio "$BATCH" cloud --limit 1
 ```
 
-On `waiting_for_gpt_image`, delegate the returned `request` path to [image_generator](.codex/agents/image_generator.toml). The worker inherits the current Codex model and uses the GPT Image tool to generate each shot. It inspects the references, uses the saved prompts verbatim and runs `accept-image` for each PNG. Wait for the worker to finish. Review the results, then repeat until the preview limit or `images_complete`. A missing image tool stops this route. Never automatically switch to a paid API.
+The cap persists across restarts. Stop at `preview_complete`. To continue an approved production, run `cloud --limit N` with the new total number of authorised shots. Use the full `new_images` count from the estimate to finish the batch. A normal production without a preview needs no limit.
+
+The image worker inherits the current Codex model and uses the GPT Image tool. It inspects the references, reads pending shots in pages of up to four, uses the saved prompts verbatim and runs `accept-image` for each PNG. A missing image tool stops this route. Never automatically switch to a paid API.
 
 For manual inspection or recovery, these commands show the same pending shots and import one result. Replace the sample ID and path with the actual result.
 
@@ -104,6 +111,14 @@ The studio saves individual PNGs and matching prompt receipts under `images/<vid
 ## Finish in the workspace
 
 Supply `GEMINI_API_KEY` through the environment. Gemini readings longer than 300 words are split at scene boundaries. Raw recordings are cached before alignment. Put extra PocketSphinx pronunciations in `pronunciations.json` in the private production directory. The original audio and images are retained for recovery.
+
+For the whole batch, run the following command once after all images are accepted. It checks the inputs, runs narration for the production, renders the videos and verifies each export. It never starts writing or image generation.
+
+```bash
+python3 -m reels.studio "$BATCH" finish
+```
+
+For separate stages or selected previews, use the individual commands.
 
 ```bash
 python3 -m reels.studio "$BATCH" voice

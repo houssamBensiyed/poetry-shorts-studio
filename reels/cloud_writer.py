@@ -27,13 +27,15 @@ def check_shape(value, schema, path="answer"):
         raise ValueError(f"{path} must be one of {schema['enum']}")
 
 
-def advance(root, cfg):
+def advance(root, cfg, *, role=None):
     """Import saved replies. Expose paths only, keeping the script out of the parent chat."""
     last_request = None
 
     def request(prompt, schema=astra.GROUP):
         nonlocal last_request
         agent = "prompt_writer" if schema == astra.PROMPTS else "script_writer"
+        if role and role != agent:
+            raise ValueError(f"This assignment is for {role}. The next work requires {agent}.")
         packet = {"agent": agent, "model": astra.MODEL, "prompt": prompt, "schema": schema}
         folder = root / "astra" / planning.signature(packet)
         folder.mkdir(parents=True, exist_ok=True)
@@ -49,7 +51,7 @@ def advance(root, cfg):
         return result
 
     try:
-        planning.write(root, cfg, writer=request)
+        planning.write(root, cfg, writer=request, scripts_only=role == "script_writer")
     except AwaitingAstra as pending:
         source, agent = pending.args
         return {"stage": "waiting_for_astra", "model": astra.MODEL, "agent": agent,
@@ -59,4 +61,4 @@ def advance(root, cfg):
             raise
         raise ValueError(f"{exc} Last request was {last_request}. Resume write-cloud. "
                          "If still rejected, have Astra repair the answer.") from exc
-    return {"stage": "writing_complete"}
+    return {"stage": "scripts_complete" if role == "script_writer" else "writing_complete"}

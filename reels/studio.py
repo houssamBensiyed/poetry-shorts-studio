@@ -10,11 +10,12 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 
-from . import artwork, batch, cloud_writer, narration, planning, render
+from . import artwork, batch, cloud, cloud_writer, narration, planning, render
 from .common import read, save
 
-STAGES = ("estimate", "remember", "write-cloud", "write", "images-cloud", "next-images",
-          "accept-image", "images", "voice", "render", "verify", "status", "run")
+STAGES = ("estimate", "remember", "cloud", "work-cloud", "finish", "write-cloud", "write",
+          "images-cloud", "next-images", "accept-image", "images", "voice", "render",
+          "verify", "status", "run")
 
 
 def status(root, cfg):
@@ -83,8 +84,8 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
         return {**planning.estimate(cfg), "disk_free_gb": round(shutil.disk_usage(root).free / 1e9, 2)}
     if stage == "status":
         return status(root, cfg)
-    if limit is not None and (limit < 1 or stage not in ("write", "images", "images-cloud", "next-images")):
-        raise ValueError("Use a positive --limit with write, images, images-cloud or next-images")
+    if limit is not None and (limit < 1 or stage not in ("cloud", "write", "images", "images-cloud", "next-images")):
+        raise ValueError("Use a positive --limit with cloud, write, images, images-cloud or next-images")
     if ids and (stage not in ("voice", "render", "verify") or set(ids) - set(planning.ids(cfg))):
         raise ValueError("Use valid --ids with voice, render or verify")
     if stage == "remember" and not file:
@@ -99,13 +100,19 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
             if (root / "images").exists():
                 raise ValueError("Index previous artwork before generating new images")
             return artwork.remember(root, cfg, file)
-        if stage in ("write-cloud", "write", "run"):
+        if stage in ("cloud", "work-cloud", "write-cloud", "write", "run"):
             if not (root / "profile.json").exists() and (root / "plan.json").exists():
                 raise ValueError("An unrelated plan exists. Use a fresh batch directory.")
             batch.write_once(root / "profile.json", cfg)
+            if stage == "cloud":
+                return cloud.dispatch(root, cfg, limit)
+            if stage == "work-cloud":
+                return cloud.work(root, cfg, file)
             if stage == "write-cloud":
                 progress = cloud_writer.advance(root, cfg)
                 return {**progress, **status(root, cfg)}
+            if (root / "cloud").exists() and not (root / "written.json").exists():
+                raise ValueError("Resume the batch with cloud first")
             if (root / "astra").exists() and not (root / "written.json").exists():
                 raise ValueError("Resume the native Astra agent with write-cloud first")
             planning.write(root, cfg, limit)
@@ -126,16 +133,21 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
                 return {"stage": "waiting_for_gpt_image", **artwork.next_images(root, cfg, 1)}
             if stage == "images":
                 return status(root, cfg)
-        artwork.materialize(root, cfg, items, verify=stage in ("run", "verify", "render"))
+        artwork.materialize(root, cfg, items, verify=stage in ("run", "verify", "render", "finish"))
         selected = [i for i in items if not ids or i["id"] in ids]
-        if stage in ("voice", "run"):
+        if stage in ("voice", "run", "finish"):
             narration.run(root, selected, cfg)
-        if stage in ("render", "run", "verify"):
+        if stage in ("render", "run", "verify", "finish"):
             for item in selected:
                 try:
                     export(root, cfg, item, verify=stage == "verify")
+                    if stage == "finish":
+                        export(root, cfg, item, verify=True)
                 except Exception as exc:
                     raise RuntimeError(f"{item['id']}: {exc}") from exc
+        if stage == "finish":
+            cloud.checkpoint(root / "finished.json", cloud.delivery(root, cfg))
+            return {"stage": "complete", **status(root, cfg)}
         return status(root, cfg)
 
 
@@ -144,7 +156,7 @@ def main():
     parser.add_argument("folder", type=Path, help="Private batch directory with brief.json")
     parser.add_argument("stage", choices=STAGES)
     parser.add_argument("--ids", nargs="+", default=[])
-    parser.add_argument("--limit", type=int, help="Maximum writer groups or image requests")
+    parser.add_argument("--limit", type=int, help="For cloud, first N shots in total. Otherwise maximum groups or requests")
     parser.add_argument("--shot")
     parser.add_argument("--file", type=Path)
     args = parser.parse_args()

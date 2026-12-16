@@ -96,6 +96,7 @@ def estimate(cfg):
     return {"writer": cfg["writer"], "format": cfg["format"], "aspect": cfg["aspect"],
             "videos": cfg["count"], "seconds_each": cfg["duration_seconds"],
             "words_each": cfg["words"], "scenes_each": cfg["shots"],
+            "cloud_agent_assignments": 3 if cfg["image_source"] == "codex" else 2,
             "script_calls": calls, "prompt_calls": prompt_calls, "writer_calls": calls + prompt_calls,
             "new_images": cfg["count"] * cfg["shots"], "image_source": cfg["image_source"],
             "total_seconds": seconds,
@@ -219,7 +220,7 @@ Return JSON only.
     return dict(result, scenes=part_scenes), calls
 
 
-def write(root, cfg, limit=None, *, writer=None):
+def write(root, cfg, limit=None, *, writer=None, scripts_only=False):
     if writer is None:
         writer = astra.write
     if (root / "written.json").exists():
@@ -279,6 +280,8 @@ def write(root, cfg, limit=None, *, writer=None):
         pending = pending[len(names):]
     scripts = [planned[name] for name in ids(cfg)]
     batch.write_once(root / "scripted.json", receipt(cfg, scripts))
+    if scripts_only:
+        return
     remaining = limit - calls if limit is not None else None
     items = prompting.write(root, cfg, scripts, section_count(cfg), writer, remaining)
     if items is None:

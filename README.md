@@ -4,19 +4,21 @@ Produce private batches of vertical reels or landscape videos for a channel and 
 
 ## Codex Web
 
-Open this repository on `main` in Codex Web. Try one scene first.
+Open this repository on `main` in Codex Web. Give Codex one brief for the entire batch.
 
-> Plan one 15-second reel for @Lyrune about a small act of love. Use the three studio agents. Write all four scene prompts, generate only the first image and stop for review.
+> Make 270 fifteen-second reels for @Lyrune about small acts of love. Use one agent per stage and the approved style. Show the estimate before generation.
 
-[AGENTS.md](AGENTS.md) directs your current model to run three agents in order.
+[AGENTS.md](AGENTS.md) directs your current model to start each specialist once. The next agent receives a file path to the complete output of the previous stage.
 
 | Agent | Model or tool | Output |
 | --- | --- | --- |
 | [script_writer](.codex/agents/script_writer.toml) | GPT-6.3 Astra | All scripts, casting, acting notes and metadata |
 | [prompt_writer](.codex/agents/prompt_writer.toml) | GPT-6.3 Astra | A unique scene description for every locked narration beat |
-| [image_generator](.codex/agents/image_generator.toml) | Native GPT Image tool | One checked PNG per assigned shot |
+| [image_generator](.codex/agents/image_generator.toml) | Native GPT Image tool | All unique PNGs and import receipts |
 
-The [cloud workflow](STUDIO.md#codex-web) keeps the scripts, prompts and artwork in a shared private folder. Each agent receives a small assignment. Your main model coordinates the handoffs and runs narration, rendering and verification. The environment must offer GPT-6.3 Astra as a subagent and the native image tool to the image agent.
+The [cloud workflow](STUDIO.md#codex-web) keeps the scripts, prompts and artwork in a shared private folder. Each worker reads manageable pages inside its own session. A full 270-reel production has three agent assignments. With four scenes per reel it still needs 1,080 GPT Image generations. The main model then runs narration, rendering and verification with one `finish` command. The environment must offer GPT-6.3 Astra as a subagent and the native image tool to the image agent.
+
+To try the workflow on a small budget, request two reels and ask Codex to generate just the first image before stopping for review.
 
 ## Start a new channel batch
 

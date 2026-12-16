@@ -75,6 +75,91 @@ class StudioTests(unittest.TestCase):
         with patch.object(astra, "write", side_effect=fixture):
             return self.stage("write")
 
+    def worker(self, job):
+        return self.stage("work-cloud", file=Path(job["job"]))
+
+    @patch.object(astra, "write", side_effect=AssertionError("Unexpected CLI writer"))
+    def test_three_batch_assignments_with_multiple_pages_each(self, cli):
+        self.config(count=3, writer_group=1)
+        self.assertEqual(self.stage("estimate")["cloud_agent_assignments"], 3)
+        source = self.root / "brief.json"
+        for role in ("script_writer", "prompt_writer"):
+            job = self.stage("cloud")
+            self.assertEqual(job["agent"], role)
+            self.assertEqual(job["source"], str(source))
+            self.assertEqual(job["model"], astra.MODEL)
+            guides = set()
+            for i in range(3):
+                page = self.worker(job)
+                self.assertEqual(self.stage("cloud"), job)
+                self.assertEqual(page, self.worker(job))
+                self.assertEqual(page["stage"], "write")
+                self.assertNotIn("brief", page["data"])
+                self.assertNotIn("schema", page)
+                guides.add(page["guide"])
+                guide = read(page["guide"])
+                data = {**guide["defaults"], **page["data"]}
+                save(page["answer"], fixture(json.dumps(data)))
+            self.assertEqual(len(guides), 1)
+            self.assertEqual(self.worker(job)["stage"], "stage_complete")
+            source = Path(job["output"])
+            self.assertTrue(source.exists())
+            if role == "script_writer":
+                self.assertFalse((self.root / "visuals").exists())
+                self.assertEqual(self.stage("status")["prompts"], 0)
+        job = self.stage("cloud")
+        self.assertEqual(job["agent"], "image_generator")
+        self.assertEqual(job["source"], str(source))
+        self.assertEqual(job["target"], 6)
+        self.assertNotIn("requests", job)
+        imported = []
+        for count in (4, 2):
+            page = self.worker(job)
+            self.assertEqual(page["stage"], "illustrate")
+            self.assertEqual(len(page["shots"]), count)
+            for shot in page["shots"]:
+                path = self.parent / "img.png"
+                path.write_bytes(png(len(imported)))
+                self.stage("accept-image", shot=shot, file=path)
+                imported.append(shot)
+        self.assertEqual(len(set(imported)), 6)
+        self.assertEqual(self.worker(job)["stage"], "stage_complete")
+        self.assertEqual(self.stage("cloud")["stage"], "ready_to_finish")
+        cli.assert_not_called()
+
+    def test_preview_survives_resume_and_limits_the_full_job(self):
+        self.config(count=3)
+        self.write()
+        job = self.stage("cloud", limit=3)
+        page = self.worker(job)
+        self.assertEqual(len(page["shots"]), 3)
+        for i, shot in enumerate(page["shots"]):
+            path = self.parent / "img.png"
+            path.write_bytes(png(i))
+            self.stage("accept-image", shot=shot, file=path)
+            if i == 0:
+                self.assertEqual(self.stage("cloud"), job)
+                self.assertEqual(self.worker(job)["shots"], page["shots"][1:])
+        self.assertEqual(self.worker(job)["stage"], "stage_complete")
+        self.assertEqual(self.stage("cloud"), {"stage": "preview_complete", "target": 3})
+        more = self.stage("cloud", limit=6)
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            self.worker(job)
+        self.assertEqual(self.worker(more)["shots"], ["REEL-002-0002", "REEL-003-0001", "REEL-003-0002"])
+
+    def test_wrong_job_and_premature_finish(self):
+        job = self.stage("cloud")
+        with self.assertRaisesRegex(ValueError, "cloud first"):
+            self.stage("run")
+        with self.assertRaisesRegex(ValueError, "Finish all Astra"):
+            self.stage("finish")
+        path = Path(job["job"])
+        save(path, {**read(path), "model": "wrong"})
+        with self.assertRaisesRegex(ValueError, "modified"):
+            self.worker(job)
+        with self.assertRaisesRegex(ValueError, "assigned"):
+            self.stage("work-cloud", file=self.root / "brief.json")
+
     def test_only_astra_and_no_fallback(self):
         def run(cmd, **options):
             self.assertEqual(cmd[cmd.index("--model")+1], "gpt-6.3-astra")
@@ -333,6 +418,7 @@ class StudioTests(unittest.TestCase):
     def test_api_limit_cache_and_tampering(self):
         self.config(image_source="api", style={"template": "A scene {{CONTENT}}"}, format="long")
         self.write()
+        self.assertEqual(self.stage("cloud")["stage"], "api_images")
         with self.assertRaisesRegex(ValueError, "image_source codex"):
             self.stage("images-cloud")
         replies = [{"data": [{"b64_json": base64.b64encode(png(i, wide=True)).decode()}]} for i in (1, 2)]
@@ -385,7 +471,10 @@ class StudioTests(unittest.TestCase):
             with patch("reels.gemini.aligner", return_value=(None, [])), \
                     patch("reels.gemini.synthesize", return_value=audio(3.5)) as synth, \
                     patch("reels.gemini.align", return_value=times):
-                self.assertEqual(self.stage("run")["finished"], 1)
+                self.assertEqual(self.stage("finish")["finished"], 1)
+                self.assertEqual(self.stage("cloud")["stage"], "complete")
+                next((self.root / "videos").glob("*.mp4")).unlink()
+                self.assertEqual(self.stage("cloud")["stage"], "ready_to_finish")
                 self.assertEqual(self.stage("run")["finished"], 1)
                 self.assertEqual(synth.call_count, 1)
                 self.assertEqual(self.stage("verify")["finished"], 1)

@@ -120,16 +120,21 @@ def pending(root):
     return (s for s in shots(root) if not paths(root, s)[1].is_file())
 
 
-def next_images(root, cfg, limit):
+def next_images(root, cfg, limit, *, stop_after=None):
     marker = planning.check_marker(root, cfg)
     requests = []
-    for key, checksum in marker["episodes"].items():
+    for index, (key, checksum) in enumerate(marker["episodes"].items()):
+        offset = index * cfg["shots"]
+        if stop_after is not None and offset >= stop_after:
+            break
         if (root / "images" / key / ".complete").is_file():
             continue
         item = read(root / "writing" / f"{key}.json")
         if planning.signature(item) != checksum:
             raise ValueError("Astra script changed")
         for shot in planning.prompts(cfg, [item]):
+            if stop_after is not None and offset + shot["index"] >= stop_after:
+                break
             if not paths(root, shot)[1].is_file():
                 requests.append(shot)
                 if len(requests) == limit:
@@ -140,13 +145,13 @@ def next_images(root, cfg, limit):
             "requests": requests}
 
 
-def cloud_request(root, cfg, limit):
+def cloud_request(root, cfg, limit, *, stop_after=None):
     """Give the image agent exact prompts and references without filling the parent chat."""
     if cfg["image_source"] != "codex":
         raise ValueError("images-cloud requires image_source codex")
     if limit > 4:
-        raise ValueError("Assign at most four shots per image agent")
-    group = next_images(root, cfg, limit)
+        raise ValueError("Request at most four shots per page")
+    group = next_images(root, cfg, limit, stop_after=stop_after)
     if not group["requests"]:
         return {"stage": "images_complete"}
     packet = {"agent": "image_generator", "tool": "GPT Image", "batch": str(root),
