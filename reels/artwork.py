@@ -180,7 +180,7 @@ def cloud_request(root, cfg, limit, *, stop_after=None):
         return {"stage": "images_complete"}
     packet = {"agent": "image_generator", "tool": "GPT Image", "batch": str(root),
               "checkout": str(Path(__file__).resolve().parents[1]), "aspect": cfg["aspect"],
-              "references": group["references"], "requests": group["requests"]}
+              "quality": group["quality"], "references": group["references"], "requests": group["requests"]}
     folder = root / "image-requests"
     folder.mkdir(exist_ok=True)
     path = folder / f"{planning.signature(packet)}.json"

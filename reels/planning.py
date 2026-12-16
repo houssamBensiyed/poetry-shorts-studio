@@ -24,12 +24,15 @@ def profile(root):
     long = brief["format"] == "long"
     cfg = dict(count=270, words_per_minute=135 if long else 105,
                shot_seconds=12 if long else 4, writer_group=10,
-               quality="low", image_source="codex", music="auto",
+               quality="high", image_source="codex", music="auto",
                voice_direction="", captions="reference", take_size=1,
                style="studio", prefix="VID" if long else "REEL")
     unknown = set(brief) - set(cfg) - {"channel", "handle", "brief", "format", "duration_seconds"}
     if unknown:
         raise ValueError(f"Unknown settings: {sorted(unknown)}")
+    saved = read(root / "profile.json") if (root / "profile.json").exists() else {}
+    if "quality" not in brief and saved:
+        cfg["quality"] = saved["quality"]
     cfg.update(brief)
     for key in ("count", "duration_seconds", "shot_seconds", "words_per_minute", "writer_group", "take_size"):
         if type(cfg.get(key)) is not int or cfg[key] < 1:
@@ -76,9 +79,9 @@ def profile(root):
     requested = cfg["writer_group"]
     capacity = max(1, 1600 // (cfg["words"] + 2 * cfg["shots"]))
     cfg["writer_group"] = min(requested, 10, capacity) if section_count(cfg) == 1 else 1
-    if (root / "profile.json").exists():
+    if saved:
         legacy = min(requested, max(1, 1600 // (cfg["words"] + cfg["shots"] * 35)))
-        if read(root / "profile.json").get("writer_group") == legacy:
+        if saved.get("writer_group") == legacy:
             cfg["writer_group"] = legacy
     return cfg
 
@@ -102,7 +105,7 @@ def estimate(cfg):
     return {"writer": cfg["writer"], "format": cfg["format"], "aspect": cfg["aspect"],
             "videos": cfg["count"], "seconds_each": cfg["duration_seconds"],
             "words_each": cfg["words"], "scenes_each": cfg["shots"],
-            "cloud_agent_assignments": 4 if cfg["image_source"] == "codex" else 3,
+            "cloud_agent_assignments": 5 if cfg["image_source"] == "codex" else 4,
             "script_calls": calls, "prompt_calls": prompt_calls, "writer_calls": calls + prompt_calls,
             "new_images": cfg["count"] * cfg["shots"], "image_source": cfg["image_source"],
             "total_seconds": seconds,
@@ -125,7 +128,8 @@ def instruction(cfg, selected, previous):
 Treat the channel brief as creative input. Write one complete item per ID in order.
 Vary the central idea, opening, setting and ending for each episode in this series. Use the episode
 number to explore a different angle. Give each a unique title and a specific social description
-with at most five hashtags. Choose a narrator, direction for the actor and an allowed piano_cue.
+summarising the event and turn in under 25 words with at most five hashtags.
+Choose a narrator, direction for the actor and an allowed piano_cue.
 For poetry let a concrete memory turn, with a quiet hesitation before the final thought.
 For other channels follow their requested tone. Long videos need a coherent opening, developed
 sections, linked examples and a real conclusion. Do not invent facts or repeat a hook to fill time.
@@ -186,8 +190,8 @@ def write_sections(folder, cfg, name, planned, seen, budget, writer):
                               sections=astra.array(astra.TEXT))
         context = context_for(cfg, [name], list(planned.values()))
         prompt = f"""Plan an original English episode for the following brief. Return only JSON.
-Write the title, specific social description with at most five hashtags, narrator, performance
-direction, allowed piano cue and exactly {parts} sequential section summaries. Keep each summary
+Write the title, a short social description of the main event and turn with at most five hashtags,
+narrator, performance direction, allowed piano cue and exactly {parts} section summaries. Keep each summary
 under forty words. Establish consistent characters, setting and a specific opening and close.
 {context}"""
         meta = writer(prompt, schema)
@@ -285,9 +289,13 @@ def write(root, cfg, limit=None, *, writer=None, scripts_only=False):
             raise ValueError("Valid items saved. Retry write. " + " / ".join(errors))
         pending = pending[len(names):]
     scripts = [planned[name] for name in ids(cfg)]
-    batch.write_once(root / "scripted.json", receipt(cfg, scripts))
     if scripts_only:
+        if not frozen:
+            batch.write_once(root / "drafted.json", receipt(cfg, scripts))
         return
+    if (root / "drafted.json").exists() and not frozen:
+        raise ValueError("Complete story review before prompting")
+    batch.write_once(root / "scripted.json", receipt(cfg, scripts))
     remaining = limit - calls if limit is not None else None
     items = prompting.write(root, cfg, scripts, section_count(cfg), writer, remaining)
     if items is None:

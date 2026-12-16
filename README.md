@@ -6,18 +6,19 @@ Produce private batches of vertical reels or landscape videos for a channel and 
 
 Open this repository on `main` in Codex Web. Give Codex one brief for the entire batch.
 
-> Make 270 fifteen-second reels for @Lyrune about small acts of love. Use one agent per stage and the approved style. Show the estimate before generation.
+> Make 270 fifteen-second reels for @Lyrune about small acts of love. Use the approved style and review the scripts for repeated stories. Show the estimate before generation.
 
 [AGENTS.md](AGENTS.md) directs your current model to start each specialist once. The next agent receives a file path to the complete output of the previous stage.
 
 | Agent | Model or tool | Output |
 | --- | --- | --- |
 | [script_writer](.codex/agents/script_writer.toml) | GPT-6.3 Astra | All scripts, casting, acting notes and metadata |
+| [story_reviewer](.codex/agents/story_reviewer.toml) | GPT-6.3 Astra | Checks summaries and compares likely repeats before locking the scripts |
 | [prompt_writer](.codex/agents/prompt_writer.toml) | GPT-6.3 Astra | A unique scene description for every locked narration beat |
 | [image_generator](.codex/agents/image_generator.toml) | Native GPT Image tool | All unique PNGs and import receipts |
 | [gemini_narrator](.codex/agents/gemini_narrator.toml) | Gemini 3.8 Flash TTS | Narration and word alignment |
 
-The [cloud workflow](STUDIO.md#codex-web) keeps the scripts, prompts and artwork in a shared private folder. Python releases the next page only after the current result passes validation. A default 270-reel production has four agents. The first writes 27 groups of ten scripts, the second processes one script at a time and the third receives one image prompt at a time. The fourth runs Gemini narration and timing. With four scenes per reel it still needs 1,080 GPT Image generations. The main model then runs rendering and verification with one `finish` command. The environment must offer GPT-6.3 Astra as a subagent and the native image tool to the image agent.
+The [cloud workflow](STUDIO.md#codex-web) keeps the scripts, prompts and artwork in a shared private folder. Python releases the next page only after the current result passes validation. For 270 reels the writer drafts 27 groups of ten. The reviewer compares short descriptions first. Confirmed repeats return to the writer before the script lock. Prompting then proceeds one script at a time, followed by one GPT Image call per shot and Gemini narration. The main model then runs rendering and verification with one `finish` command. The environment must offer GPT-6.3 Astra as a subagent and the native image tool to the image agent.
 
 To try the workflow on a small budget, request two reels and ask Codex to generate just the first image before stopping for review.
 

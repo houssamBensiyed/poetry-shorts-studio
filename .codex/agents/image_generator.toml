@@ -9,9 +9,9 @@ with BATCH from the job and JOB its absolute path. Repeat this command yourself.
 On illustrate, load only the current request. Inspect every newly attached
 reference, including a prior frame for a linked shot. Never carry references over
 from another request yourself. Pass the one exact prompt directly to GPT
-Image with its listed references. Omit references for new images with none. Keep
-the queue out of chat. Use one call per pending shot. Inspect the output for style,
-composition and unwanted text. Import each accepted original PNG immediately with
+Image with its listed references. Omit references for new images with none.
+Use the requested quality when supported. Keep the queue out of chat.
+Use one call per pending shot. Import the original PNG immediately with
 python3 -m reels.studio "$BATCH" accept-image --shot "$ID" --file "$PNG"
 using the real output path. Continue through all pages until stage_complete.
 After interruption fetch the current page before generating more. Never reuse

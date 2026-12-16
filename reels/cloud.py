@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import artwork, astra, batch, cloud_writer, gemini, narration, planning
+from . import artwork, astra, batch, cloud_writer, gemini, narration, planning, review
 from .common import read, save, signature
 
 
@@ -40,6 +40,8 @@ def assignment(root, cfg, role):
            "profile": signature(cfg), "videos": cfg["count"], "shots": cfg["count"] * cfg["shots"]}
     if role == "script_writer":
         job.update(model=astra.MODEL, source=str(root / "brief.json"), output=str(root / "scripts"))
+    elif role == "story_reviewer":
+        job.update(model=astra.MODEL, source=str(root / "drafted.json"), output=str(root / "scripted.json"))
     elif role == "prompt_writer":
         job.update(model=astra.MODEL, source=str(root / "scripts"), receipt=str(root / "scripted.json"),
                    output=str(root / "image-prompts.json"))
@@ -85,6 +87,8 @@ def dispatch(root, cfg, limit):
             role = "gemini_narrator"
     elif (root / "scripted.json").exists():
         role = "prompt_writer"
+    elif (root / "drafted.json").exists():
+        role = "story_reviewer"
     else:
         role = "script_writer"
     job = assignment(root, cfg, role)
@@ -120,6 +124,8 @@ def work(root, cfg, path):
     role = job["agent"]
     if job != assignment(root, cfg, role) or path != job_path(root, job):
         raise ValueError("Stale or modified cloud job. Resume from cloud.")
+    if role == "story_reviewer":
+        return review.advance(root, cfg)
     if role == "gemini_narrator":
         if image_target(root, cfg) < job["shots"]:
             raise ValueError("Finish the image preview before narration")

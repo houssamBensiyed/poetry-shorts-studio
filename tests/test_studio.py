@@ -79,9 +79,9 @@ class StudioTests(unittest.TestCase):
         return self.stage("work-cloud", file=Path(job["job"]))
 
     @patch.object(astra, "write", side_effect=AssertionError("Unexpected CLI writer"))
-    def test_four_batch_assignments_with_multiple_pages_each(self, cli):
+    def test_five_batch_assignments_with_multiple_pages_each(self, cli):
         self.config(count=3, writer_group=1)
-        self.assertEqual(self.stage("estimate")["cloud_agent_assignments"], 4)
+        self.assertEqual(self.stage("estimate")["cloud_agent_assignments"], 5)
         source = self.root / "brief.json"
         for role in ("script_writer", "prompt_writer"):
             job = self.stage("cloud")
@@ -105,6 +105,7 @@ class StudioTests(unittest.TestCase):
             source = Path(job["output"])
             self.assertTrue(source.exists())
             if role == "script_writer":
+                self.approve()
                 self.assertFalse((self.root / "visuals").exists())
                 self.assertEqual(self.stage("status")["prompts"], 0)
         job = self.stage("cloud")
@@ -159,6 +160,106 @@ class StudioTests(unittest.TestCase):
             self.worker(job)
         self.assertEqual(self.worker(more)["shots"], ["REEL-002-0002"])
 
+    def approve(self):
+        job = self.stage("cloud")
+        self.assertEqual(job["agent"], "story_reviewer")
+        screen = self.worker(job)
+        self.assertEqual(screen["stage"], "screen")
+        save(screen["answer"], [])
+        self.assertEqual(self.worker(job)["stage"], "stage_complete")
+
+    def test_summary_review_and_replacement_before_lock(self):
+        self.config(count=2)
+        writer = self.stage("cloud")
+        page = self.worker(writer)
+        data = {**read(page["guide"])["defaults"], **page["data"]}
+        save(page["answer"], fixture(json.dumps(data)))
+        self.worker(writer)
+        job = self.stage("cloud")
+        screen = self.worker(job)
+        self.assertNotIn("voice", str(read(screen["source"])))
+        self.assertFalse((self.root / "scripted.json").exists())
+        self.assertTrue(self.stage("status")["review_pending"])
+        self.assertEqual(self.stage("write-cloud")["agent"], "story_reviewer")
+        original = (self.root / "scripts/REEL-001.json").read_bytes()
+        save(screen["answer"], [["REEL-001", "REEL-002"]])
+        pair = self.worker(job)
+        self.assertEqual(pair["stage"], "compare")
+        self.assertEqual(len(read(pair["source"])), 2)
+        save(pair["answer"], "duplicate")
+        self.assertEqual(self.worker(job)["ids"], ["REEL-002"])
+        self.assertEqual(self.stage("cloud"), writer)
+        page = self.worker(writer)
+        self.assertEqual(page["data"]["ids"], ["REEL-002"])
+        self.assertTrue(page["data"]["rejected_stories_to_replace"])
+        data = {**read(page["guide"])["defaults"], **page["data"]}
+        reply = fixture(json.dumps(data))
+        save(page["answer"], reply)
+        with self.assertRaisesRegex(ValueError, "rejected narration"):
+            self.worker(writer)
+        reply["items"][0]["title"] = "New story"
+        reply["items"][0]["scenes"][0]["voice"] = "An entirely different morning"
+        save(page["answer"], reply)
+        self.worker(writer)
+        self.approve()
+        self.assertEqual(self.stage("cloud")["agent"], "prompt_writer")
+        self.assertEqual((self.root / "scripts/REEL-001.json").read_bytes(), original)
+        self.assertFalse(self.stage("status")["review_pending"])
+        self.assertTrue((self.root / "scripted.json").exists())
+
+    def draft(self):
+        writer = self.stage("cloud")
+        page = self.worker(writer)
+        data = {**read(page["guide"])["defaults"], **page["data"]}
+        save(page["answer"], fixture(json.dumps(data)))
+        self.assertEqual(self.worker(writer)["stage"], "stage_complete")
+        return self.stage("cloud")
+
+    def test_history_is_channel_scoped_and_loaded_on_demand(self):
+        self.write()  # Older locked studio catalog without a story index.
+        legacy = self.root / "scripts/REEL-001.json"
+        self.root = self.parent / "other"
+        self.config(handle="Other")
+        self.draft()
+        self.approve()
+        self.root = self.parent / "season2"
+        self.config(handle="GARDEN", prefix="NEXT")
+        self.draft()
+        self.approve()
+        self.root = self.parent / "season3"
+        self.config(handle="garden", prefix="THIRD")
+        reviewer = self.draft()
+        with patch("reels.review.historical_script", side_effect=AssertionError("Premature read")):
+            screen = self.worker(reviewer)
+        index = read(screen["source"])
+        self.assertEqual(len(index["earlier"]), 2)
+        self.assertFalse(any("#" in text for text in index["earlier"].values()))
+        old = next(key for key, text in index["earlier"].items() if "REEL-001" in text)
+        save(screen["answer"], [[old, "THIRD-001"]])
+        compare = self.worker(reviewer)
+        self.assertEqual(read(compare["source"])[old], [s["voice"] for s in read(legacy)["scenes"]])
+        self.assertEqual(self.worker(reviewer), compare)
+        save(compare["answer"], "distinct")
+        self.assertEqual(self.worker(reviewer)["stage"], "stage_complete")
+        self.assertEqual(self.stage("cloud")["agent"], "prompt_writer")
+        script = self.root / "scripts/THIRD-001.json"
+        save(script, {**read(script), "title": "Changed"})
+        with self.assertRaisesRegex(ValueError, "scripted.json"):
+            self.worker(self.stage("cloud"))
+
+    def test_review_rejects_invalid_pairs_and_edited_drafts(self):
+        reviewer = self.draft()
+        screen = self.worker(reviewer)
+        save(screen["answer"], [["REEL-001", "REEL-001"]])
+        with self.assertRaisesRegex(ValueError, "earlier"):
+            self.worker(reviewer)
+        save(screen["answer"], [])
+        script = self.root / "scripts/REEL-001.json"
+        save(script, {**read(script), "title": "Edited"})
+        with self.assertRaisesRegex(ValueError, "changed during review"):
+            self.worker(reviewer)
+        self.assertFalse((self.root / "scripted.json").exists())
+
     def test_lazy_groups_and_prompt_isolation(self):
         self.config(count=23)
         job = self.stage("cloud")
@@ -168,6 +269,7 @@ class StudioTests(unittest.TestCase):
             data = {**read(page["guide"])["defaults"], **page["data"]}
             save(page["answer"], fixture(json.dumps(data)))
         self.assertEqual(self.worker(job)["stage"], "stage_complete")
+        self.approve()
         job = self.stage("cloud")
         for i in range(23):
             page = self.worker(job)
@@ -254,6 +356,8 @@ class StudioTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Finish all Astra"):
             self.stage("next-images")
         save(second["answer"], fixture(read(second["request"])["prompt"]))
+        self.assertEqual(self.stage("write-cloud")["agent"], "story_reviewer")
+        self.approve()
         for count in (0, 2):
             visual = self.stage("write-cloud")
             self.assertEqual(visual["agent"], "prompt_writer")
@@ -293,6 +397,8 @@ class StudioTests(unittest.TestCase):
         reply = fixture(read(retry["request"])["prompt"])
         self.assertEqual([item["id"] for item in reply["items"]], ["REEL-002"])
         save(retry["answer"], reply)
+        self.assertEqual(self.stage("write-cloud")["agent"], "story_reviewer")
+        self.approve()
         pending = self.stage("write-cloud")
         prompts = fixture(read(pending["request"])["prompt"])
         prompts["items"][0]["voice"] = "rewrite"
@@ -308,6 +414,8 @@ class StudioTests(unittest.TestCase):
     def test_cloud_rejects_changed_narration_or_misassigned_shots(self):
         pending = self.stage("write-cloud")
         save(pending["answer"], fixture(read(pending["request"])["prompt"]))
+        self.assertEqual(self.stage("write-cloud")["agent"], "story_reviewer")
+        self.approve()
         visual = self.stage("write-cloud")
         script = self.root / "scripts/REEL-001.json"
         original = read(script)
@@ -334,6 +442,7 @@ class StudioTests(unittest.TestCase):
         packet = read(task["request"])
         self.assertEqual(packet["batch"], str(self.root))
         self.assertEqual(packet["tool"], "GPT Image")
+        self.assertEqual(packet["quality"], "high")
         self.assertEqual(packet["aspect"], "9:16")
         self.assertEqual(packet["requests"], read(self.root / "image-prompts.json"))
         self.assertEqual(packet["references"], self.stage("next-images")["references"])
@@ -457,9 +566,12 @@ class StudioTests(unittest.TestCase):
         original = self.root
         self.root = self.parent / "cloud"
         self.config(format="long", duration_seconds=1200, shot_seconds=15)
-        for role in ["script_writer"] * 3 + ["prompt_writer"] * 2:
+        for role in ["script_writer"] * 3 + ["story_reviewer"] + ["prompt_writer"] * 2:
             pending = self.stage("write-cloud")
             self.assertEqual(pending["agent"], role)
+            if role == "story_reviewer":
+                self.approve()
+                continue
             packet = read(pending["request"])
             save(pending["answer"], section(packet["prompt"], packet["schema"]))
         self.assertTrue(self.stage("write-cloud")["writing_complete"])

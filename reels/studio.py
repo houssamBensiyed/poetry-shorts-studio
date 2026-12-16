@@ -24,6 +24,7 @@ def status(root, cfg):
     folder = root / ("scripts" if (root / "scripts").exists() else "writing")
     return {
         "videos": cfg["count"], "scripts": sum(1 for _ in folder.glob("*.json")),
+        "review_pending": (root / "drafted.json").is_file() and not (root / "scripted.json").is_file(),
         "scripts_complete": complete or (root / "scripted.json").is_file(),
         "prompts": total if complete else sum(len(read(p)) for p in (root / "visuals").glob("*.json")),
         "writing_complete": complete,
@@ -109,7 +110,11 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
             if stage == "work-cloud":
                 return cloud.work(root, cfg, file)
             if stage == "write-cloud":
-                progress = cloud_writer.advance(root, cfg)
+                # The older page-at-a-time command must respect the same review gate.
+                role = "prompt_writer" if (root / "scripted.json").exists() else "script_writer"
+                progress = cloud_writer.advance(root, cfg, role=role)
+                if progress["stage"] == "scripts_complete":
+                    progress = cloud.dispatch(root, cfg, limit=None)
                 return {**progress, **status(root, cfg)}
             if (root / "cloud").exists() and not (root / "written.json").exists():
                 raise ValueError("Resume the batch with cloud first")

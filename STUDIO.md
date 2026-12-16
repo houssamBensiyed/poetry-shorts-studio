@@ -6,8 +6,8 @@ Create one private production per format and duration. The examples below are ed
 
 | Example brief | Each video | Output | Cloud agent assignments | Script pages¹ | Prompt pages¹ | New images |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 4 | 27 | 270 | 1,080 |
-| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 4 | 270 | 270 | 10,800 |
+| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 5 | 27 | 270 | 1,080 |
+| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 5 | 270 | 270 | 10,800 |
 
 ¹ A page is a group of records processed by the same agent. Estimates exclude interruptions and retries. The second example is 45 hours of video. Allow about **125 GB for MP4s alone** at the configured bitrate cap, plus images, recordings and working space. Use a large volume or several smaller productions with distinct ID prefixes. Keeping those productions under the same parent preserves the channel's duplicate checks. The minimum image count is one per scene. Doubling the second example's shot spacing to 30 seconds cuts that count to 5,400.
 
@@ -35,7 +35,7 @@ Reuse the virtual environment once installed. In a fresh shell, activate it agai
 | `shot_seconds` | Target spacing. The shot count is duration divided by spacing, rounded up. Actual cuts follow the voice. Defaults are 4 for reels and 12 for landscape. |
 | `words_per_minute`, `writer_group` | Target speech pace and maximum scripts per page, capped at ten. The planner reduces group size as episodes grow. Very long episodes get an outline and separately saved sections. |
 | `style` | `studio` uses the approved painted reference. Alternatively give an object with a `template`, one `{{CONTENT}}` slot, optional `{{ASPECT}}` and optional `references` array of JPEG filenames beside the brief. See the landscape example. |
-| `image_source`, `quality` | `codex` uses GPT Image through the image agent. `api` uses the GPT Image 1.5 API with `low`, `medium` or `high` quality. The API defaults to low. Tool settings depend on the available Codex image tool. |
+| `image_source`, `quality` | `codex` uses GPT Image through the image agent. `api` uses the GPT Image 1.5 API with `low`, `medium` or `high` quality. The API defaults to high for new batches. Tool settings depend on the available Codex image tool. |
 | `take_size`, `voice_direction` | Default 1 for separate acting notes. For poetry with a shared delivery, group 2–20 readings per narrator within 300 seconds of target duration. Use 1 for long videos and custom voice direction. |
 | `music`, `captions` | Choose `auto` or `none` and `reference` or `pop`. Short scores follow narration. Longer videos loop the selected track with a final fade. |
 
@@ -51,10 +51,12 @@ python3 -m reels.studio "$BATCH" cloud
 
 On `delegate`, follow [AGENTS.md](AGENTS.md) and send the returned `job` path to the named agent. The command creates a stable assignment under `cloud/`. Codex performs the delegation. Wait for `stage_complete` before dispatching the next specialist.
 
-1. [script_writer](.codex/agents/script_writer.toml) writes the narration and metadata for the entire batch. Each scene contains only a `voice` line. The studio checks the words, titles and casting, then records the script hashes in `scripted.json`.
+1. [script_writer](.codex/agents/script_writer.toml) writes the narration and metadata for the entire batch. Each scene contains only a `voice` line. The studio checks the words, titles and casting, then saves `drafted.json`. In the same stage the [story_reviewer](.codex/agents/story_reviewer.toml) screens short descriptions and opens only suspected pairs for full comparison. A confirmed duplicate triggers `rewrite` for the affected IDs. Resume the writer and reviewer until the reviewer locks the scripts in `scripted.json`.
 2. [prompt_writer](.codex/agents/prompt_writer.toml) receives narration beats with stable shot IDs. Python supplies one episode at a time, splitting oversized stories at section boundaries. For each shot Astra returns an ID, `content` and a `reference` choice of `previous` or `none`. The studio checks the IDs and rejects duplicate descriptions, then inserts each accepted description into the fixed style template. A retry requests only outstanding work.
 3. [image_generator](.codex/agents/image_generator.toml) receives the entire `image-prompts.json` queue by path. It imports each original image and continues until the queue or authorised preview is complete.
 4. [gemini_narrator](.codex/agents/gemini_narrator.toml) runs the Python Gemini adapter through `work-cloud` once all images pass checks. It uses the authorised project from `GEMINI_API_KEY`, reuses cached recordings and stops on quota errors. No credentials belong in job files.
+
+The reviewer uses the title and first 28 words of each description without hashtags. It compares the drafts with one another and with earlier locked productions under the same parent and channel handle. Keep the original script files and either `story-index.json` or the older studio catalog and settings available. An approved script stays fixed. Create a new production for revisions.
 
 The worker uses the following command repeatedly inside its own session. Set `JOB` to its assigned file path. Shared instructions, channel details and schemas are stored in a reusable guide. Only changing page data and paths need to enter the worker's context. Each writer saves the JSON answer at `answer` before advancing. The image agent reads each returned request file and imports each output before advancing.
 
@@ -62,11 +64,11 @@ The worker uses the following command repeatedly inside its own session. Set `JO
 python3 -m reels.studio "$BATCH" work-cloud --file "$JOB"
 ```
 
-Use `status` for separate `scripts`, `prompts` and `images` counts. For writing only, stop after the second assignment. For production, run `finish` on `ready_to_finish`. A full run needs one tool generation per shot. Large runs can span context compactions or quota resets. Resume with `cloud` in the same folder and reuse the existing agent when possible. The same job stays active until complete. Model selection comes from Codex. An answer file alone cannot authenticate its author.
+Use `status` for separate `scripts`, `prompts` and `images` counts. For writing only, stop after the prompt writer finishes. For production, run `finish` on `ready_to_finish`. A full run needs one tool generation per shot. Large runs can span context compactions or quota resets. Resume with `cloud` in the same folder and reuse the existing agent when possible. The same job stays active until complete. Model selection comes from Codex. An answer file alone cannot authenticate its author.
 
 ### Standalone CLI
 
-For a shell-driven production, use an authenticated Codex CLI with access to `gpt-6.3-astra`.
+The standalone writer skips the Codex Web review agent. For a shell-driven production, use an authenticated Codex CLI with access to `gpt-6.3-astra`.
 
 ```bash
 codex login status
