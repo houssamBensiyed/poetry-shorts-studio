@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 
 from . import artwork, batch, cloud, cloud_writer, narration, planning, render
-from .common import read, save
+from .common import file_digest, read, save, signature
 
 STAGES = ("estimate", "remember", "cloud", "work-cloud", "finish", "write-cloud", "write",
           "images-cloud", "next-images", "accept-image", "images", "voice", "render",
@@ -22,15 +22,23 @@ def status(root, cfg):
     total = cfg["count"] * cfg["shots"]
     complete = (root / "written.json").is_file()
     folder = root / ("scripts" if (root / "scripts").exists() else "writing")
+    names = planning.ids(cfg)
+    images = 0
+    for name in names:
+        saved = root / "images" / name
+        if saved.is_dir():
+            for i in range(cfg["shots"]):
+                path = saved / f"{name}-{i+1:04d}.png"
+                images += path.is_file() and path.with_suffix(".json").is_file()
     return {
-        "videos": cfg["count"], "scripts": sum(1 for _ in folder.glob("*.json")),
+        "videos": cfg["count"], "scripts": sum((folder / f"{k}.json").is_file() for k in names),
         "review_pending": (root / "drafted.json").is_file() and not (root / "scripted.json").is_file(),
         "scripts_complete": complete or (root / "scripted.json").is_file(),
         "prompts": total if complete else sum(len(read(p)) for p in (root / "visuals").glob("*.json")),
         "writing_complete": complete,
-        "images": sum(1 for _ in (root / "images").glob("*/*.json")), "required_images": total,
-        "voices": sum(1 for _ in (root / "jobs").glob("*/voice/manifest.json")),
-        "finished": sum(1 for _ in (root / "videos").glob("*.mp4")),
+        "images": images, "required_images": total,
+        "voices": sum((root / "jobs" / k / "voice/manifest.json").is_file() for k in names),
+        "finished": sum((root / "videos" / f"{k}.mp4").is_file() for k in names),
     }
 
 
@@ -38,16 +46,19 @@ def inspect(movie, cfg):
     info = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_streams", "-of", "json", movie]))
     streams = {s["codec_type"]: s for s in info["streams"]}
+    if len(info["streams"]) != 2 or set(streams) != {"video", "audio"}:
+        raise ValueError(f"Expected exactly one video and one audio stream: {movie}")
     v, a = streams["video"], streams["audio"]
     seconds = cfg["duration_seconds"]
     if ((v["width"], v["height"]) != render.dimensions(cfg["format"] == "long")
             or v["codec_name"] != "h264" or a["codec_name"] != "aac"
+            or v["pix_fmt"] != "yuv420p" or int(a["sample_rate"]) != render.SAMPLE_RATE
             or int(v["nb_frames"]) != seconds * render.FPS
             or abs(float(v["duration"]) - seconds) > .001
             or abs(float(a["duration"]) - seconds) > 1 / render.FPS):
         raise ValueError(f"Failed format or duration check: {movie}")
     return {"frames": int(v["nb_frames"]), "seconds": seconds, "width": v["width"],
-            "height": v["height"], "bytes": movie.stat().st_size}
+            "height": v["height"], "bytes": movie.stat().st_size, "sha256": file_digest(movie)}
 
 
 def export(root, cfg, item, verify=False):
@@ -55,25 +66,31 @@ def export(root, cfg, item, verify=False):
     job = root / "jobs" / name
     out = job / "render"
     destination = root / "videos" / f"{name}.mp4"
-    if not (job / "voice/manifest.json").is_file():
-        raise ValueError(f"Missing narration for {name}. Run voice first.")
+    narration_hash = narration.validate(job / "voice", item)
+    inputs = signature([cfg, item, read(job / "footage/manifest.json"), narration_hash])
+    master = out / "reel.mp4"
     if not out.exists() and not verify:
+        if destination.exists():
+            raise ValueError(f"Unrelated video: {name}")
         with TemporaryDirectory(dir=job) as tmp:
             stage = Path(tmp) / "render"
             stage.mkdir()
             render.run(job, stage, cfg["captions"], handle=cfg["handle"],
                        landscape=cfg["format"] == "long", duration=cfg["duration_seconds"])
             report = inspect(stage / "reel.mp4", cfg)
-            save(stage / "check.json", report)
+            save(stage / "check.json", {**report, "inputs": inputs})
             stage.rename(out)
-    master = out / "reel.mp4"
+    else:
+        report = read(out / "check.json")
+        if report.get("inputs") != inputs:
+            raise ValueError(f"Changed or unverified render inputs for {name}. Archive the old render and rerender.")
+        if master.is_symlink() or {**inspect(master, cfg), "inputs": inputs} != report:
+            raise ValueError(f"Changed output: {name}")
     if not destination.exists() and not verify:
         destination.parent.mkdir(exist_ok=True)
         os.link(master, destination)
-    if not destination.is_file() or not destination.samefile(master):
+    if not destination.is_file() or destination.is_symlink() or not destination.samefile(master):
         raise ValueError(f"Missing or unrelated video: {name}")
-    if verify and inspect(destination, cfg) != read(out / "check.json"):
-        raise ValueError(f"Changed output: {name}")
 
 
 def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
@@ -123,25 +140,32 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
             planning.write(root, cfg, limit)
             if stage == "write":
                 return status(root, cfg)
+        target = cloud.image_target(root, cfg)
         if stage == "accept-image":
-            artwork.ingest(root, cfg, shot, file)
+            artwork.ingest(root, cfg, shot, file, stop_after=target)
             return {"accepted": shot}
         if stage == "next-images":
-            return artwork.next_images(root, cfg, limit or 1)
+            return artwork.next_images(root, cfg, limit or 1, stop_after=target)
         if stage == "images-cloud":
-            return artwork.cloud_request(root, cfg, limit or 1)
+            return artwork.cloud_request(root, cfg, limit or 1, stop_after=target)
         items = planning.ready(root, cfg)
         if stage in ("images", "run"):
             if cfg["image_source"] == "api":
                 artwork.generate(root, cfg, limit)
-            elif next(artwork.pending(root), None):
-                return {"stage": "waiting_for_gpt_image", **artwork.next_images(root, cfg, 1)}
+            else:
+                page = artwork.next_images(root, cfg, 1, stop_after=target)
+                if page["requests"]:
+                    return {"stage": "waiting_for_gpt_image", **page}
             if stage == "images":
                 return status(root, cfg)
-        artwork.materialize(root, cfg, items, verify=stage in ("run", "verify", "render", "finish"))
+        if target < cfg["count"] * cfg["shots"]:
+            if stage == "run":
+                return {"stage": "preview_complete", "target": target}
+            raise ValueError("Finish the image preview before narration or rendering")
+        artwork.materialize(root, cfg, items)
         selected = [i for i in items if not ids or i["id"] in ids]
         if stage == "finish" and (root / "cloud").exists():
-            if any(not (root / "jobs" / i["id"] / "voice/manifest.json").is_file() for i in items):
+            if not narration.complete(root, items):
                 raise ValueError("Complete the Gemini narration assignment before rendering")
         elif stage in ("voice", "run", "finish"):
             narration.run(root, selected, cfg)
@@ -149,8 +173,6 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
             for item in selected:
                 try:
                     export(root, cfg, item, verify=stage == "verify")
-                    if stage == "finish":
-                        export(root, cfg, item, verify=True)
                 except Exception as exc:
                     raise RuntimeError(f"{item['id']}: {exc}") from exc
         if stage == "finish":

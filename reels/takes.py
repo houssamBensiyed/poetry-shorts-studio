@@ -69,7 +69,7 @@ def extract(root, folder, items, request, raw, lines, timings):
         samples = np.frombuffer(source.readframes(total), dtype="<i2")
         starts = [0]
         for poem in lines:
-            starts.append(starts[-1] + sum(len(s.split()) for s in poem))
+            starts.append(starts[-1] + sum(len(gemini.labels(s)) for s in poem))
         if starts[-1] != len(timings):
             raise ValueError("Missing word timings in grouped take")
         times = list(timings)
@@ -158,10 +158,25 @@ def record(root, group, pronunciations):
         raise ValueError(f"{exc} Review {folder}") from exc
 
 
+def groups(items, size, word_limit=None):
+    """Keep each voice together and preserve group boundaries across retries."""
+    for narrator in dict.fromkeys(it["narrator"] for it in items):
+        group, words = [], 0
+        for item in items:
+            if item["narrator"] != narrator:
+                continue
+            count = sum(len(s["voice"].split()) for s in item["scenes"])
+            if group and (len(group) == size or (word_limit and words + count > word_limit)):
+                yield group
+                group, words = [], 0
+            group.append(item)
+            words += count
+        if group:
+            yield group
+
+
 def run(root, items, size):
     path = root / "pronunciations.json"
     pronunciations = read(path) if path.is_file() else {}
-    for narrator in dict.fromkeys(it["narrator"] for it in items):
-        scripts = [it for it in items if it["narrator"] == narrator]
-        for start in range(0, len(scripts), size):
-            record(root, scripts[start:start + size], pronunciations)
+    for group in groups(items, size):
+        record(root, group, pronunciations)

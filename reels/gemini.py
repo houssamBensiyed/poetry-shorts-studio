@@ -70,23 +70,57 @@ def synthesize(lines, voice, direction):
               for part in step["content"] if part["type"] == "audio"]
     if len(chunks) != 1:
         raise ValueError("Expected one WAV recording from Gemini")
-    return decode(chunks[0]["data"])
+    recording = decode(chunks[0]["data"])
+    # Never poison the retry cache with an empty or truncated response.
+    with wave.open(io.BytesIO(recording)) as audio:
+        frames = audio.getnframes()
+        if (not frames or audio.getnchannels() != 1 or audio.getsampwidth() != 2
+                or len(audio.readframes(frames)) != frames * 2):
+            raise ValueError("Expected a complete mono PCM16 WAV recording from Gemini")
+    return recording
 
 
-def aligner(lines, pronunciations=None):
+def labels(line):
+    """Attach a free-standing dash or ellipsis to speech without losing its caption."""
+    words = []
+    prefix = []
+    for token in line.split():
+        if any(c.isalnum() for c in token):
+            words.append(" ".join([*prefix, token]))
+            prefix.clear()
+        elif words:
+            words[-1] += " " + token
+        else:
+            prefix.append(token)
+    if not words:
+        raise ValueError("A scene needs spoken words for alignment")
+    return words
+
+
+def aligner(lines, pronunciations=None, *, vocabulary_only=False):
     # Check the local model and dictionary before making any API request.
     from pocketsphinx import Decoder
 
     decoder = Decoder(lm=None, loglevel="ERROR")
-    tokens = [word.strip(".,!?;:—“”‘’()[]\"").lower().replace("’", "'")
-              for line in lines for word in line.split()]
-    if pronunciations:
-        for token in sorted(set(tokens)):
-            if token in pronunciations and not decoder.lookup_word(token):
-                decoder.add_word(token, pronunciations[token], True)
-    missing = sorted({token for token in tokens if not token or not decoder.lookup_word(token)})
+    tokens = [re.sub(r"^\W+|\W+$", "", word).lower().replace("’", "'")
+              for line in lines for word in labels(line)]
+    custom = pronunciations or {}
+    vocabulary = set(tokens)
+    for token in sorted(vocabulary):
+        if decoder.lookup_word(token):
+            continue
+        phones = custom.get(token)
+        if not phones and re.search(r"[-‐‑–—]", token):
+            parts = [decoder.lookup_word(p) or custom.get(p) for p in re.split(r"[-‐‑–—]+", token)]
+            if all(parts):
+                phones = " ".join(parts)
+        if phones:
+            decoder.add_word(token, phones, True)
+    missing = sorted(token for token in vocabulary if not token or not decoder.lookup_word(token))
     if missing:
-        raise ValueError(f"Spell out these words for English alignment: {missing}")
+        raise ValueError(f"Missing English pronunciations: {missing}. For a locked batch, add them to pronunciations.json.")
+    if vocabulary_only:
+        return
     decoder.set_align_text(" ".join(tokens))
     return decoder, tokens
 
@@ -159,7 +193,7 @@ def pace_recording(recording, lines, timings):
     index = 0
     for scene, line in enumerate(lines):
         starts[index] = scene
-        index += len(line.split())
+        index += len(labels(line))
 
     output, corrected = [], []
     shift = cursor = 0
@@ -188,17 +222,23 @@ def pace_recording(recording, lines, timings):
 
 
 def split_recording(recording, lines, timings, out):
+    captions = [labels(line) for line in lines]
+    if sum(map(len, captions)) != len(timings):
+        raise ValueError("Missing or extra word timings")
     with wave.open(io.BytesIO(recording)) as audio:
         rate = audio.getframerate()
         total = audio.getnframes()
         tracks = []
         word_index = 0
-        for i, line in enumerate(lines):
-            labels = line.split()
+        previous_end = 0
+        for i, words_in_line in enumerate(captions):
             start = audio.tell()
             words = []
-            for label in labels:
+            for label in words_in_line:
                 begin, end = timings[word_index]
+                if not previous_end <= begin < end <= total / rate + .02:
+                    raise ValueError(f"Invalid or overlapping word timing at word {word_index + 1}")
+                previous_end = end
                 # Use the same sample clock as the WAV cut to avoid tiny negative offsets.
                 words.append({"text": label, "start": (round(begin * rate) - start) / rate,
                               "end": (round(end * rate) - start) / rate})

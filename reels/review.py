@@ -18,11 +18,13 @@ def history(root, cfg):
     for folder in sorted(root.parent.iterdir()):
         if folder == root or folder.is_symlink() or not (folder / "scripted.json").is_file():
             continue
+        fingerprints = {}
         if (folder / "story-index.json").is_file():
             index = read(folder / "story-index.json")
             if index["channel"] != channel:
                 continue
             stories = index["stories"]
+            fingerprints = index.get("narration", {})
         elif (folder / "settings.json").is_file() and (folder / "reels.json").is_file():
             if read(folder / "settings.json")["handle"].lstrip("@").casefold() != channel:
                 continue
@@ -33,12 +35,13 @@ def history(root, cfg):
         if list(stories) != list(marker["episodes"]):
             raise ValueError(f"Story index does not match {folder.name}")
         for name, text in stories.items():
-            earlier[f"prior_{len(earlier)}"] = (text, folder, name, marker["episodes"][name])
+            earlier[f"prior_{len(earlier)}"] = (text, folder, name, marker["episodes"][name],
+                                               fingerprints.get(name))
     return channel, earlier
 
 
 def historical_script(entry):
-    text, folder, name, checksum = entry
+    text, folder, name, checksum, _ = entry
     path = folder / "scripts" / f"{name}.json"
     if path.resolve().parent != folder / "scripts":
         raise ValueError("Invalid historical script path")
@@ -83,6 +86,19 @@ def advance(root, cfg):
         raise ValueError("Drafts changed during review")
     current = summaries(scripts.values())
     channel, earlier = history(root, cfg)
+    fingerprints = {k: planning.narration_key(s) for k, s in scripts.items()}
+    # Exact repeats need no extra model call. Open a historical script only
+    # on a hit to check that the stored index still matches its contents.
+    by_hash = {entry[4]: entry for entry in earlier.values() if entry[4]}
+    repeated = []
+    for name, key in fingerprints.items():
+        if key in by_hash:
+            if planning.narration_key(historical_script(by_hash[key])) != key:
+                raise ValueError("Historical narration index changed")
+            repeated.append(name)
+    if repeated:
+        batch.write_once(retry, repeated)
+        return archive(root, folder, repeated)
     index = {"earlier": {k: v[0] for k, v in earlier.items()}, "current": current}
     # Keep a new screen separate if another production finished during review.
     screen = folder / signature(index)
@@ -119,6 +135,7 @@ def advance(root, cfg):
     if rejected:
         batch.write_once(retry, sorted(rejected))
         return archive(root, folder, sorted(rejected))
-    batch.write_once(root / "story-index.json", {"channel": channel, "stories": current})
+    batch.write_once(root / "story-index.json", {"channel": channel, "stories": current,
+                                                "narration": fingerprints})
     batch.write_once(root / "scripted.json", marker)
     return {"stage": "stage_complete", "agent": "story_reviewer", "output": str(root / "scripted.json")}

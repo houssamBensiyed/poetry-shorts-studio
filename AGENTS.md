@@ -35,6 +35,7 @@ Only workers use `work-cloud`. Python returns one page after validating the last
 - On `ready_to_finish` for a full production, run `python3 -m reels.studio "$BATCH" finish` once for rendering and verification. On `complete`, return the existing exports. Respect the user's billing limits. For selected video previews use the separate `voice`, `render` and `verify` commands with the same `--ids` each time. Check the opening, direct cuts, word timing, last syllable, handle and music in sample exports.
 - Return the verified MP4s in `videos/` and `reels.json` with exactly id, title and description. Distinguish written, illustrated, voiced and rendered totals. Keep the user informed of missing IDs or unresolved quality checks. Publishing to Buffer or uploading to GitHub needs a separate user request.
 - For an interrupted production, use the same directory, config, model and selection. Resume from the first incomplete stage. The old `reels.batch` CLI is for previously prepared plans. Never run it over a studio directory.
+- Treat `status` as file counts. Use `verify` for integrity. On a changed input or a legacy export without checksums, preserve the existing files and follow [recovery guidance](STUDIO.md#recover-or-verify-an-existing-production). Resolve missing pronunciations in the private dictionary without editing locked narration.
 
 ## Repository changes
 

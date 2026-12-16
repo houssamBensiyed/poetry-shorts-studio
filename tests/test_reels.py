@@ -47,6 +47,23 @@ class ReelTests(unittest.TestCase):
                 self.assertEqual(speech.call_args.args[1], voice)
                 self.assertIn("spoken poetry", speech.call_args.args[2])
 
+    def test_poetic_punctuation_uses_one_clock_from_dictionary_to_captions(self):
+        line = "… Late—again — a soft-spoken word…"
+        _, tokens = gemini.aligner([line])
+        self.assertEqual(tokens, ["late—again", "a", "soft-spoken", "word"])
+        raw = self.job / "input.wav"
+        with wave.open(str(raw), "wb") as out:
+            out.setparams((1, 2, 24000, 0, "NONE", ""))
+            out.writeframes(bytes(48000))
+        times = [(i * .2, i * .2 + .1) for i in range(len(tokens))]
+        destination = self.job / "voice"
+        gemini.split_recording(raw.read_bytes(), [line], times, destination)
+        track, = json.loads((destination / "manifest.json").read_text())
+        self.assertEqual(" ".join(w["text"] for w in track["words"]), line)
+        for invalid in (times[:-1], [(0, .4), *times[1:]], [*times[:-1], (.9, 1.4)]):
+            with self.assertRaises(ValueError):
+                gemini.split_recording(raw.read_bytes(), [line], invalid, destination)
+
     def test_speech_pauses_stay_out_of_captions(self):
         scene = {"voice": "The books, the records, even the mugs.",
                  "speech_pauses": {"the records,": "linger", "books,": "short"}}

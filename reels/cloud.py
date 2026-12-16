@@ -16,10 +16,27 @@ def checkpoint(path, value):
 
 def delivery(root, cfg):
     """Identify the verified files without re-reading gigabytes on the next status check."""
+    def stamp(path):
+        info = path.stat()
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
     videos = {}
     for name in planning.ids(cfg):
-        info = (root / "videos" / f"{name}.mp4").stat()
-        videos[name] = [info.st_size, info.st_mtime_ns]
+        job = root / "jobs" / name
+        voice = job / "voice"
+        output = root / "videos" / f"{name}.mp4"
+        master = job / "render/reel.mp4"
+        if output.is_symlink() or master.is_symlink() or not output.samefile(master):
+            raise ValueError(f"Unrelated video: {name}")
+        paths = [output, job / "render/check.json", voice / "manifest.json", job / "footage/manifest.json"]
+        if (voice / "check.json").exists():
+            paths.append(voice / "check.json")
+        paths.extend(narration.audio_path(voice, t, name) for t in read(voice / "manifest.json"))
+        for i in range(cfg["shots"]):
+            stem = f"{name}-{i+1:04d}"
+            paths.extend([root / "images" / name / f"{stem}.png", root / "images" / name / f"{stem}.json",
+                          job / "footage" / f"{stem}.png"])
+        videos[name] = signature([stamp(p) for p in paths])
     return {"plan": read(root / "written.json")["plan"], "videos": videos}
 
 
@@ -31,7 +48,10 @@ def image_target(root, cfg, limit=None):
         if limit > total or cfg["image_source"] != "codex":
             raise ValueError("Use a cloud preview limit within the native image queue")
         checkpoint(path, limit)
-    return read(path) if path.exists() else total
+    target = read(path) if path.exists() else total
+    if type(target) is not int or not 1 <= target <= total:
+        raise ValueError("Invalid image preview target")
+    return target
 
 
 def assignment(root, cfg, role):
@@ -68,7 +88,7 @@ def dispatch(root, cfg, limit):
     (root / "cloud").mkdir(exist_ok=True)
     target = image_target(root, cfg, limit)
     if (root / "written.json").exists():
-        planning.ready(root, cfg)
+        items = planning.ready(root, cfg)
         if (root / "finished.json").is_file():
             try:
                 if read(root / "finished.json") == delivery(root, cfg):
@@ -81,7 +101,7 @@ def dispatch(root, cfg, limit):
             role = "image_generator"
         elif target < cfg["count"] * cfg["shots"]:
             return {"stage": "preview_complete", "target": target}
-        elif all((root / "jobs" / name / "voice/manifest.json").is_file() for name in planning.ids(cfg)):
+        elif narration.complete(root, items):
             return {"stage": "ready_to_finish"}
         else:
             role = "gemini_narrator"
@@ -130,9 +150,9 @@ def work(root, cfg, path):
         if image_target(root, cfg) < job["shots"]:
             raise ValueError("Finish the image preview before narration")
         items = planning.ready(root, cfg)
-        artwork.materialize(root, cfg, items, verify=True)
+        artwork.materialize(root, cfg, items)
         narration.run(root, items, cfg)
-        if any(not (root / "jobs" / item["id"] / "voice/manifest.json").is_file() for item in items):
+        if not narration.complete(root, items):
             raise ValueError("Gemini narration incomplete")
     elif role == "image_generator":
         packet = artwork.cloud_request(root, cfg, 1, stop_after=job["target"])

@@ -56,7 +56,7 @@ On `delegate`, follow [AGENTS.md](AGENTS.md) and send the returned `job` path to
 3. [image_generator](.codex/agents/image_generator.toml) receives the entire `image-prompts.json` queue by path. It imports each original image and continues until the queue or authorised preview is complete.
 4. [gemini_narrator](.codex/agents/gemini_narrator.toml) runs the Python Gemini adapter through `work-cloud` once all images pass checks. It uses the authorised project from `GEMINI_API_KEY`, reuses cached recordings and stops on quota errors. No credentials belong in job files.
 
-The reviewer uses the title and first 28 words of each description without hashtags. It compares the drafts with one another and with earlier locked productions under the same parent and channel handle. Keep the original script files and either `story-index.json` or the older studio catalog and settings available. An approved script stays fixed. Create a new production for revisions.
+The reviewer uses the title and first 28 words of each description without hashtags. It compares the drafts with one another and with earlier locked productions under the same parent and channel handle. New cloud indexes also store a fingerprint of the spoken words. A matching fingerprint triggers a local check of that earlier script and a rewrite for an exact repeat. Older indexes still use summary review. Keep the original script files and either `story-index.json` or the older studio catalog and settings available. An approved script stays fixed. Create a new production for revisions.
 
 The worker uses the following command repeatedly inside its own session. Set `JOB` to its assigned file path. Shared instructions, channel details and schemas are stored in a reusable guide. Only changing page data and paths need to enter the worker's context. Each writer saves the JSON answer at `answer` before advancing. The image agent reads each returned request file and imports each output before advancing.
 
@@ -96,7 +96,7 @@ For a preview, set an absolute cap before starting the image worker. This exampl
 python3 -m reels.studio "$BATCH" cloud --limit 1
 ```
 
-The cap persists across restarts. Stop at `preview_complete`. To continue an approved production, run `cloud --limit N` with the new total number of authorised shots. Use the full `new_images` count from the estimate to finish the batch. A normal production without a preview needs no limit.
+The cap persists across restarts and applies to manual requests, imports and `run` too. Stop at `preview_complete`. To continue an approved production, run `cloud --limit N` with the new total number of authorised shots. Use the full `new_images` count from the estimate to finish the batch. A normal production without a preview needs no limit.
 
 The image worker inherits the current Codex model and uses the GPT Image tool. It inspects the references, receives one pending shot at a time, uses the saved prompts verbatim and runs `accept-image` for each PNG. For a linked shot, Python verifies the preceding PNG against its receipt and appends it after the fixed style references. The first shot and independent scenes receive only the style references. Continuity resets at each new video. A missing image tool stops this route. Never automatically switch to a paid API.
 
@@ -113,7 +113,7 @@ The studio saves individual PNGs and matching prompt receipts under `images/<vid
 
 ## Finish in the workspace
 
-Supply `GEMINI_API_KEY` through the environment. Gemini readings longer than 300 words are split at scene boundaries. Raw recordings are cached before alignment. Put extra PocketSphinx pronunciations in `pronunciations.json` in the private production directory. The original audio and images are retained for recovery.
+Supply `GEMINI_API_KEY` through the environment. The studio checks vocabulary across pending readings before the first Gemini request. Put extra PocketSphinx pronunciations in `pronunciations.json` in the private production directory, for example `{"colour": "K AH L ER"}`. A recording covers at most 300 words. The studio reduces group sizes when needed and splits longer episodes at scene boundaries. Raw recordings are cached before alignment. Keep the same selection when resuming grouped takes.
 
 For cloud batches run the following command after the narration agent finishes. It checks the inputs, renders the videos and verifies each export. In standalone mode it also runs narration when required. It never starts writing or image generation.
 
@@ -133,4 +133,10 @@ After the image queue is complete, use `--ids REEL-001 REEL-002` on these comman
 
 FFmpeg assembles one continuous narration, adjusts tempo without pitch shifting, and moves word timings and direct cuts together. If a recording needs a tempo factor outside 0.70–1.40, rendering stops to protect intelligibility. Check the recording and word counts. To replace a failed reading, move that item's voice folder and cached take aside before requesting a new reading. Recheck the delivery and last word. A fresh brief with adjusted speech pace is appropriate for a persistent mismatch.
 
-The studio links source files instead of duplicating them. Keep the batch on one filesystem with hard-link support. Each finished `videos/<id>.mp4` must pass the H.264/AAC, geometry, duration and frame-count checks. `verify` checks images and encoded streams again. The array in `reels.json` has exactly `id`, `title` and `description` per item, with at most five hashtags. It covers all planned items, so use `status` and `verify` to confirm delivery.
+The studio links source files instead of duplicating them. Keep the batch on one filesystem with hard-link support. Each finished `videos/<id>.mp4` must pass the H.264/AAC, geometry, duration and frame-count checks. The array in `reels.json` has exactly `id`, `title` and `description` per item, with at most five hashtags. It covers all planned items.
+
+### Recover or verify an existing production
+
+- Use `status` for file counts. Use `verify` for integrity. It compares locked scripts, image receipts, WAV files, word timings, render inputs and MP4 checksums. Verification makes no generation requests.
+- After a failed image import, resume the same stage. The studio checks for a pending PNG, a surviving hard link or a matching entry in the fingerprint database. If the original cannot be recovered, restore that shot from backup before resuming.
+- A changed narration, changed MP4 or older studio render without input checksums cannot be reused automatically. Preserve the old `jobs/<id>/render/` directory and `videos/<id>.mp4` together in a separate backup location. After restoring or validating the intended inputs, run `render --ids <id>` and `verify --ids <id>`. Run `finish` to update the full delivery record.

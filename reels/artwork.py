@@ -133,27 +133,56 @@ def paths(root, shot):
     return folder / (shot["id"] + ".png"), folder / (shot["id"] + ".json")
 
 
-def pending(root):
-    return (s for s in shots(root) if not paths(root, s)[1].is_file())
+def pending(root, cfg, db, shot):
+    """Repair an interrupted import locally before requesting another generation."""
+    path, receipt = paths(root, shot)
+    partial = path.with_suffix(".pending")
+    if partial.is_file():
+        accept(root, cfg, db, shot, partial.read_bytes())
+    if path.is_file() and receipt.is_file():
+        return False
+    if receipt.exists() or path.exists() or db.execute(
+            "SELECT 1 FROM images WHERE owner=?", (owner(root, shot),)).fetchone():
+        # Recover lost hard links or receipts, but never replace a previously
+        # reserved painting with a new model result.
+        original = root / "jobs" / shot["video"] / "footage" / path.name
+        if not path.exists() and original.is_file() and receipt.is_file():
+            if planning.digest(original.read_bytes()) == read(receipt)["sha256"]:
+                os.link(original, path)
+                return False
+        if path.is_file() and not receipt.exists():
+            saved = db.execute("SELECT file FROM images WHERE owner=?", (owner(root, shot),)).fetchone()
+            data = path.read_bytes()
+            if saved and saved[0] == planning.digest(data):
+                accept(root, cfg, db, shot, data)
+                return False
+        raise ValueError(f"Missing image or receipt for {shot['id']}. Restore the original before resuming.")
+    return True
 
 
 def next_images(root, cfg, limit, *, stop_after=None):
     marker = planning.check_marker(root, cfg)
+    with closing(database(root, cfg)) as db:
+        return page(root, cfg, db, marker, limit, stop_after)
+
+
+def page(root, cfg, db, marker, limit, stop_after):
     requests = []
     refs = list(cfg["references"])
     for index, (key, checksum) in enumerate(marker["episodes"].items()):
         offset = index * cfg["shots"]
         if stop_after is not None and offset >= stop_after:
             break
-        if (root / "images" / key / ".complete").is_file():
+        done = root / "images" / key / ".complete"
+        # Directory entries change when an image or receipt is removed. Never
+        # trust the completion hint at the final handoff (checked below).
+        if done.is_file() and done.stat().st_mtime_ns >= done.parent.stat().st_mtime_ns:
             continue
-        item = read(root / "writing" / f"{key}.json")
-        if planning.signature(item) != checksum:
-            raise ValueError("Astra script changed")
+        item = planning.checked_episode(root, key, checksum)
         for shot in planning.prompts(cfg, [item]):
             if stop_after is not None and offset + shot["index"] >= stop_after:
                 break
-            if not paths(root, shot)[1].is_file():
+            if pending(root, cfg, db, shot):
                 if "previous" in shot:
                     if requests:
                         limit = len(requests)
@@ -165,6 +194,13 @@ def next_images(root, cfg, limit, *, stop_after=None):
                     break
         if len(requests) == limit:
             break
+    if not requests:
+        # Validate every accepted shot before a preview or stage can succeed.
+        for shot in planning.prompts(cfg, planning.ready(root, cfg))[:stop_after]:
+            if pending(root, cfg, db, shot):
+                (paths(root, shot)[0].parent / ".complete").unlink(missing_ok=True)
+                return page(root, cfg, db, marker, limit, stop_after)
+            check_image(root, db, shot)
     return {"references": refs, "size": cfg["size"], "quality": cfg["quality"],
             "requests": requests}
 
@@ -202,48 +238,80 @@ def accept(root, cfg, db, shot, data):
              "model": MODEL if cfg["image_source"] == "api" else "GPT Image via Codex"}
     if receipt.exists() and read(receipt) != entry:
         raise ValueError("This scene already has an accepted image")
+    if path.exists() and planning.digest(path.read_bytes()) != hashes[0]:
+        raise ValueError("Restore the original accepted file before continuing")
     path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".pending")
+    if partial.exists() and planning.digest(partial.read_bytes()) != hashes[0]:
+        raise ValueError("Resume the interrupted image import first")
     with TemporaryDirectory(dir=path.parent) as tmp:
         temp = Path(tmp) / "image.png"
         temp.write_bytes(data)
-        reserve(db, owner(root, shot), hashes)
-        if not path.exists() or planning.digest(path.read_bytes()) != hashes[0]:
-            if receipt.exists() and path.exists():
-                raise ValueError("Restore the original accepted file before continuing")
-            temp.replace(path)
+        temp.replace(partial)
+        try:
+            reserve(db, owner(root, shot), hashes)
+        except ValueError:
+            partial.unlink()
+            raise
+        if not path.exists():
+            os.link(partial, path)
         batch.write_once(receipt, entry)
-        if sum(1 for _ in path.parent.glob("*.json")) == cfg["shots"]:
-            (path.parent / ".complete").touch()
+        partial.unlink()
+    if all((path.parent / f"{shot['video']}-{i+1:04d}.json").is_file()
+           for i in range(cfg["shots"])):
+        (path.parent / ".complete").touch()
 
 
 def generate(root, cfg, limit=None):
     if cfg["image_source"] != "api":
         raise ValueError("Use next-images and accept-image with the Codex GPT Image tool")
     with closing(database(root, cfg)) as db:
-        for i, shot in enumerate(pending(root)):
-            if limit is not None and i >= limit:
+        calls = 0
+        for shot in shots(root):
+            if limit is not None and calls >= limit:
                 break
-            path, _ = paths(root, shot)
-            # Recover a PNG saved just before a crash, without a second API call.
-            data = path.read_bytes() if path.exists() else api_image(root, cfg, shot)
+            if not pending(root, cfg, db, shot):
+                check_image(root, db, shot)
+                continue
+            data = api_image(root, cfg, shot)
+            calls += 1
             try:
                 accept(root, cfg, db, shot, data)
             except ValueError as exc:
                 raise ValueError(f"{shot['id']}: {exc}") from exc
 
 
-def ingest(root, cfg, name, file):
+def ingest(root, cfg, name, file, *, stop_after=None):
     if cfg["image_source"] != "codex":
         raise ValueError("This batch is configured for the GPT Image API")
     shot = planning.checked_shot(root, cfg, name)
+    if stop_after is not None:
+        offset = planning.ids(cfg).index(shot["video"]) * cfg["shots"] + shot["index"]
+        if offset >= stop_after:
+            raise ValueError("Shot exceeds the authorised image preview")
     with closing(database(root, cfg)) as db:
         accept(root, cfg, db, shot, file.read_bytes())
 
 
-def materialize(root, cfg, items, verify=False):
-    missing = next(pending(root), None)
-    if missing:
-        raise ValueError(f"Finish all images first. Next missing shot: {missing['id']}")
+def check_image(root, db, shot):
+    path, receipt = paths(root, shot)
+    info = read(receipt)
+    if (any(info.get(k) != v for k, v in shot.items()) or path.name != info["image"]
+            or not path.is_file() or path.is_symlink() or receipt.is_symlink()):
+        raise ValueError(f"Missing or mismatched image: {shot['id']}")
+    key = owner(root, shot)
+    saved = db.execute("SELECT file FROM images WHERE owner=?", (key,)).fetchone()
+    data = path.read_bytes()
+    if planning.digest(data) != info["sha256"]:
+        raise ValueError(f"Image changed: {shot['id']}")
+    if not saved:
+        reserve(db, key, fingerprint(data))
+    if saved and saved[0] != info["sha256"]:
+        raise ValueError(f"Image receipt changed: {shot['id']}")
+    return info
+
+
+def materialize(root, cfg, items):
     queue = iter(shots(root))
     seen = set()
     with closing(database(root, cfg)) as db:
@@ -254,20 +322,13 @@ def materialize(root, cfg, items, verify=False):
             manifest = []
             for scene in item["scenes"]:
                 shot = next(queue)
-                path, receipt = paths(root, shot)
-                info = read(receipt)
-                if (any(info[k] != v for k, v in shot.items()) or info["sha256"] in seen
-                        or path.name != info["image"] or not path.is_file()):
-                    raise ValueError(f"Missing, duplicated or mismatched image: {shot['id']}")
+                if pending(root, cfg, db, shot):
+                    raise ValueError(f"Finish all images first. Next missing shot: {shot['id']}")
+                path, _ = paths(root, shot)
+                info = check_image(root, db, shot)
+                if info["sha256"] in seen:
+                    raise ValueError(f"Duplicated image: {shot['id']}")
                 seen.add(info["sha256"])
-                if verify and planning.digest(path.read_bytes()) != info["sha256"]:
-                    raise ValueError(f"Image changed: {shot['id']}")
-                key = owner(root, shot)
-                saved = db.execute("SELECT file FROM images WHERE owner=?", (key,)).fetchone()
-                if not saved:
-                    reserve(db, key, fingerprint(path.read_bytes()))
-                elif saved[0] != info["sha256"]:
-                    raise ValueError(f"Image receipt changed: {shot['id']}")
                 target = folder / path.name
                 if not target.exists():
                     os.link(path, target)

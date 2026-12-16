@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -13,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 from reels import artwork, astra, narration, planning, studio, timing
-from reels.common import read, save
+from reels.common import read, save, signature
 
 
 def fixture(prompt, schema=None):
@@ -78,6 +79,25 @@ class StudioTests(unittest.TestCase):
     def worker(self, job):
         return self.stage("work-cloud", file=Path(job["job"]))
 
+    def fill_images(self):
+        for i, shot in enumerate(read(self.root / "image-prompts.json")):
+            path = self.parent / "test.png"
+            path.write_bytes(png(i))
+            self.stage("accept-image", file=path, shot=shot["id"])
+
+    def fake_voice(self, item):
+        folder = self.root / "jobs" / item["id"] / "voice"
+        folder.mkdir()
+        tracks = []
+        for i, scene in enumerate(item["scenes"]):
+            name = f"{i}.wav"
+            (folder / name).write_bytes(audio(3))
+            labels = scene["voice"].split()
+            words = [{"text": text, "start": n / 5, "end": (n+1) / 5} for n, text in enumerate(labels)]
+            tracks.append({"audio": name, "words": words})
+        save(folder / "manifest.json", tracks)
+        return folder
+
     @patch.object(astra, "write", side_effect=AssertionError("Unexpected CLI writer"))
     def test_five_batch_assignments_with_multiple_pages_each(self, cli):
         self.config(count=3, writer_group=1)
@@ -131,9 +151,7 @@ class StudioTests(unittest.TestCase):
             self.stage("finish")
         def record(root, items, cfg):
             for item in items:
-                folder = root / "jobs" / item["id"] / "voice"
-                folder.mkdir()
-                save(folder / "manifest.json", [{"audio": "mock.wav"}])
+                self.fake_voice(item)
         with patch.object(narration, "run", side_effect=record) as speak:
             self.assertEqual(self.worker(voice)["stage"], "stage_complete")
             speak.assert_called_once()
@@ -159,6 +177,94 @@ class StudioTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Stale"):
             self.worker(job)
         self.assertEqual(self.worker(more)["shots"], ["REEL-002-0002"])
+
+    def test_preview_budget_applies_to_all_manual_commands(self):
+        self.write()
+        self.stage("cloud", limit=1)
+        self.assertEqual(len(self.stage("next-images", limit=4)["requests"]), 1)
+        self.assertEqual(self.stage("images-cloud", limit=4)["shots"], ["REEL-001-0001"])
+        path = self.parent / "test.png"
+        path.write_bytes(png(1))
+        with self.assertRaisesRegex(ValueError, "preview"):
+            self.stage("accept-image", file=path, shot="REEL-001-0002")
+        self.stage("accept-image", file=path, shot="REEL-001-0001")
+        self.assertEqual(self.stage("next-images")["requests"], [])
+        with patch.object(narration, "run") as voice:
+            self.assertEqual(self.stage("run")["stage"], "preview_complete")
+            with self.assertRaisesRegex(ValueError, "preview"):
+                self.stage("voice")
+            voice.assert_not_called()
+
+    def test_incomplete_image_and_receipt_recovery(self):
+        self.write()
+        self.fill_images()
+        image = self.root / "images/REEL-001/REEL-001-0001.png"
+        receipt = image.with_suffix(".json")
+        expected = read(receipt)
+        receipt.unlink()
+        self.assertEqual(self.stage("cloud")["agent"], "gemini_narrator")
+        self.assertEqual(read(receipt), expected)
+        image.unlink()
+        self.assertEqual(self.stage("status")["images"], 1)
+        with self.assertRaisesRegex(ValueError, "Missing image"):
+            self.stage("cloud")
+        image.write_bytes(png(30))
+        with patch.object(narration, "run") as voice:
+            for stage in ("cloud", "voice"):
+                with self.assertRaisesRegex(ValueError, "Image changed"):
+                    self.stage(stage)
+            voice.assert_not_called()
+
+    def test_image_after_reservation_crash_is_not_charged_twice(self):
+        self.config(image_source="api", shot_seconds=6)
+        self.write()
+        with patch.object(artwork, "api_image", return_value=png(8)) as request:
+            with patch("reels.artwork.os.link", side_effect=InterruptedError):
+                with self.assertRaises(InterruptedError):
+                    self.stage("images")
+            self.assertEqual(self.stage("images")["images"], 1)
+            request.assert_called_once()
+        self.assertFalse(list((self.root / "images").glob("*/*.pending")))
+
+    def test_config_and_locked_script_validation_after_writing(self):
+        for setting in [{"prefix": "-x"}, {"style": {"template": "{{CONTENT}}", "references": None}}]:
+            self.config(**setting)
+            with self.assertRaises(ValueError):
+                self.stage("estimate")
+        self.config()
+        self.write()
+        script = self.root / "scripts/REEL-001.json"
+        save(script, dict(read(script), title="Changed"))
+        for stage in ("cloud", "next-images", "voice"):
+            with self.assertRaisesRegex(ValueError, "Locked script"):
+                self.stage(stage)
+        self.config(handle="other")
+        with self.assertRaisesRegex(ValueError, "profile"):
+            self.stage("status")
+
+    def test_prompt_checkpoint_cannot_overwrite_approved_speech(self):
+        with patch.object(astra, "write", side_effect=fixture):
+            self.stage("write", limit=1)
+            part = {"REEL-001-0001": {"content": "a garden", "voice": "new narration"}}
+            save(self.root / "visuals" / f"{signature(part)}.json", part)
+            with self.assertRaisesRegex(ValueError, "checkpoint"):
+                self.stage("write")
+        self.assertFalse((self.root / "written.json").exists())
+
+    def test_exact_historical_repeat_flagged_even_with_new_description(self):
+        self.draft()
+        self.approve()
+        old = read(self.root / "scripts/REEL-001.json")
+        self.root = self.parent / "season2"
+        self.config(prefix="NEXT")
+        writer = self.stage("cloud")
+        page = self.worker(writer)
+        old.update(id="NEXT-001", title="New title", description="Different angle")
+        old["scenes"][0]["voice"] = old["scenes"][0]["voice"].upper() + "!"
+        save(page["answer"], {"items": [old]})
+        self.worker(writer)
+        self.assertEqual(self.worker(self.stage("cloud")), {"stage": "rewrite", "ids": ["NEXT-001"]})
+        self.assertFalse((self.root / "scripted.json").exists())
 
     def approve(self):
         job = self.stage("cloud")
@@ -577,6 +683,31 @@ class StudioTests(unittest.TestCase):
         self.assertTrue(self.stage("write-cloud")["writing_complete"])
         self.assertEqual(read(original / "image-prompts.json"), read(self.root / "image-prompts.json"))
 
+    def test_duplicate_long_script_requests_a_new_outline(self):
+        self.config(format="long", count=2, duration_seconds=1200, shot_seconds=15)
+        writer = self.stage("cloud")
+        for number in (1, 2):
+            page = self.worker(writer) if number == 1 else next_page
+            name = f"VID-{number:03d}"
+            self.assertEqual(page["data"]["ids"], [name])
+            save(page["answer"], {"id": name, "title": f"Title {name}", "description": f"Story {name}",
+                                  "performance_direction": "Quiet", "narrator": "female",
+                                  "piano_cue": "none", "sections": ["Dawn", "Sunset"]})
+            for _ in range(2):
+                page = self.worker(writer)
+                data = page["data"]
+                save(page["answer"], {"scenes": [{"voice": "garden " * (data["words"] // data["shots"])}
+                                                 for _ in range(data["shots"])]})
+            if number == 1:
+                next_page = self.worker(writer)
+            else:
+                with self.assertRaisesRegex(ValueError, "Duplicate narration"):
+                    self.worker(writer)
+        retry = self.worker(writer)
+        self.assertEqual(retry["data"]["ids"], ["VID-002"])
+        self.assertIn("Story VID-002", retry["data"]["rejected_stories_to_replace"])
+        self.assertTrue((self.root / "scripts/VID-001.json").is_file())
+
     def test_prior_images_are_indexed_before_run(self):
         old = self.parent / "old"
         old.mkdir()
@@ -621,9 +752,61 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(synth.call_count, 1)
             self.assertIn("documentary", synth.call_args.args[-1])
 
+    def test_vocab_issue_in_final_episode_stops_before_first_request(self):
+        self.config(count=2)
+        self.write()
+        items = read(self.root / "plan.json")
+        items[0]["scenes"] = [{"voice": "The garden."}]
+        items[1]["scenes"] = [{"voice": "Qxqxxvq."}]
+        with patch("reels.gemini.synthesize") as speak:
+            with self.assertRaisesRegex(ValueError, "qxqxxvq"):
+                narration.run(self.root, items, planning.profile(self.root))
+            speak.assert_not_called()
+
+    def test_grouped_studio_takes_respect_word_budget_and_resume(self):
+        self.config(count=3, take_size=3)
+        self.write()
+        cfg = planning.profile(self.root)
+        items = read(self.root / "plan.json")
+        for item, count in zip(items, [160, 140, 60]):
+            item["scenes"] = [{"voice": "garden " * count}]
+        with patch("reels.gemini.aligner", return_value=(None, [])), \
+                patch("reels.gemini.synthesize", return_value=audio(33)) as speak, \
+                patch("reels.gemini.align", side_effect=InterruptedError):
+            for _ in range(2):
+                with self.assertRaises(InterruptedError):
+                    narration.run(self.root, items, cfg)
+            speak.assert_called_once()
+            self.assertEqual(speak.call_args.args[0][0].count("garden"), 300)
+            self.assertEqual(read(next((self.root / "takes").glob("*/request.json")))["ids"],
+                             ["REEL-001", "REEL-002"])
+
     def test_excess_duration_refuses_to_cut_speech(self):
         with self.assertRaisesRegex(ValueError, "closer pace"):
             timing.fit(self.root / "x", [], [0, 20], 8, 48000)
+
+    def test_malformed_or_partial_voice_blocks_resume_before_spending(self):
+        self.config(count=2)
+        self.write()
+        self.fill_images()
+        items = read(self.root / "plan.json")
+        voice = self.fake_voice(items[1])
+        target = voice / "manifest.json"
+        tracks = read(target)
+        with patch("reels.gemini.synthesize") as speak:
+            for change in ({"audio": "missing.wav"}, {"audio": "../script/script.json"},
+                           {"words": [{"text": "Wrong", "start": 0, "end": 1}]}):
+                save(target, [dict(tracks[0], **change), *tracks[1:]])
+                with self.assertRaises(ValueError):
+                    self.stage("voice")
+            tracks[0]["words"][1]["start"] = .01
+            save(target, tracks)
+            with self.assertRaisesRegex(ValueError, "timing"):
+                self.stage("cloud")
+            target.unlink()
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                self.stage("voice")
+            speak.assert_not_called()
 
     def test_actual_mp4_both_geometries_and_exact_runtime(self):
         for fmt, width, height in [("reel", 1080, 1920), ("long", 1920, 1080)]:
@@ -655,3 +838,25 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(self.stage("verify")["finished"], 1)
             stats = read(next((self.root / "jobs").glob("*/render/check.json")))
             self.assertEqual((stats["frames"], stats["width"], stats["height"]), (120, width, height))
+            self.assertEqual(self.stage("finish")["stage"], "complete")
+            video = next((self.root / "videos").glob("*.mp4"))
+            info = video.stat()
+            original = video.read_bytes()
+            # Damage media bytes without touching stream metadata, size or mtime.
+            video.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+            os.utime(video, ns=(info.st_atime_ns, info.st_mtime_ns))
+            self.assertNotEqual(self.stage("cloud")["stage"], "complete")
+            for stage in ("verify", "finish", "render"):
+                with self.assertRaisesRegex(RuntimeError, "Changed output"):
+                    self.stage(stage)
+            video.write_bytes(original)
+            voice = next((self.root / "jobs").glob("*/voice"))
+            clip = next(voice.glob("*/*.wav"))
+            raw = clip.read_bytes()
+            clip.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+            with self.assertRaisesRegex(RuntimeError, "Narration changed"):
+                self.stage("verify")
+            # Even after replacing the recording, do not reuse its old MP4.
+            (voice / "check.json").unlink()
+            with self.assertRaisesRegex(RuntimeError, "render inputs"):
+                self.stage("render")

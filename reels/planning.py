@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 import re
+from uuid import uuid4
 
 from . import astra, batch, piano, prompting
 from .common import digest, normal, read, signature
@@ -39,7 +40,7 @@ def profile(root):
             raise ValueError(f"Specify a positive integer for {key}")
     if cfg["duration_seconds"] < 3 or not 1 <= cfg["take_size"] <= 20:
         raise ValueError("Use at least 3 seconds and a take_size of 1–20")
-    if not isinstance(cfg["prefix"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", cfg["prefix"]):
+    if not isinstance(cfg["prefix"], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", cfg["prefix"]):
         raise ValueError("Use a short alphanumeric ID prefix")
     if cfg["image_source"] not in ("codex", "api") or cfg["quality"] not in ("low", "medium", "high"):
         raise ValueError("Choose codex or api for image_source and low, medium or high for quality")
@@ -61,11 +62,19 @@ def profile(root):
             or style["template"].count("{{CONTENT}}") != 1):
         raise ValueError("Supply a style object with exactly one {{CONTENT}} slot")
     refs = {}
-    for filename in style.get("references", []):
+    filenames = style.get("references", [])
+    if not isinstance(filenames, list) or not all(isinstance(p, str) for p in filenames):
+        raise ValueError("Style references must be an array of JPEG filenames")
+    for filename in filenames:
         if Path(filename).name != filename or Path(filename).suffix.lower() not in (".jpg", ".jpeg"):
             raise ValueError("References must be JPEG filenames beside the brief")
         path = folder / filename
-        refs[str(path)] = digest(path.read_bytes())
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Missing or linked JPEG reference: {filename}")
+        data = path.read_bytes()
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise ValueError(f"Expected a JPEG reference: {filename}")
+        refs[str(path)] = digest(data)
     aspect, size = FORMATS[cfg["format"]]
     cfg.update(writer=astra.MODEL, aspect=aspect, size=size, references=refs,
                template=style["template"].replace("{{ASPECT}}", aspect),
@@ -83,6 +92,8 @@ def profile(root):
         legacy = min(requested, max(1, 1600 // (cfg["words"] + cfg["shots"] * 35)))
         if saved.get("writer_group") == legacy:
             cfg["writer_group"] = legacy
+        if cfg != saved:
+            raise ValueError("The batch profile changed. Restore the original brief and references.")
     return cfg
 
 
@@ -168,9 +179,13 @@ def validate(cfg, item, expected):
     validate_scenes(item["scenes"], expected, cfg["shots"], cfg["words"])
 
 
+def narration_key(item):
+    return signature(normal(" ".join(s["voice"] for s in item["scenes"])))
+
+
 def check_unique(item, seen):
     keys = [("title", normal(item["title"])),
-            ("narration", normal(" ".join(s["voice"] for s in item["scenes"])))]
+            ("narration", narration_key(item))]
     local = set()
     for key in keys:
         if key in seen or key in local:
@@ -257,6 +272,8 @@ def write(root, cfg, limit=None, *, writer=None, scripts_only=False):
                 check_unique(item, seen)
             planned[name] = item
     pending = [k for k in ids(cfg) if k not in planned]
+    rejected = {narration_key(read(path)) for name in pending
+                for path in (root / "reviews").glob(f"*/{name}.json")}
     calls = 0
     while pending:
         if limit is not None and calls >= limit:
@@ -279,8 +296,18 @@ def write(root, cfg, limit=None, *, writer=None, scripts_only=False):
         for name, item in zip(names, group):
             try:
                 validate(cfg, item, name)
+                if narration_key(item) in rejected:
+                    raise ValueError(f"Rewrite the rejected narration for {name}")
                 check_unique(item, seen)
             except ValueError as exc:
+                # A complete but unusable long story would otherwise replay its
+                # saved sections on every retry, without ever calling the writer.
+                if section_count(cfg) > 1:
+                    archive = root / "reviews" / f"invalid-{uuid4().hex}"
+                    archive.mkdir(parents=True)
+                    batch.write_once(archive / f"{name}.json", item)
+                    source = root / "outlines" / name
+                    source.rename(archive / name)
                 errors.append(str(exc))
                 continue
             batch.write_once(folder / f"{name}.json", item)
@@ -324,15 +351,30 @@ def check_marker(root, cfg):
     return marker
 
 
+def checked_episode(root, key, checksum):
+    item = read(root / "writing" / f"{key}.json")
+    if checksum != signature(item):
+        raise ValueError("Astra script changed")
+    if (root / "scripted.json").exists():
+        check_script(root, item)
+    return item
+
+
+def check_script(root, item):
+    name = item["id"]
+    original = dict(item, scenes=[{"voice": scene["voice"]} for scene in item["scenes"]])
+    if read(root / "scripts" / f"{name}.json") != original:
+        raise ValueError(f"Locked script changed for {name}. Restore the approved script.")
+    return original
+
+
 def checked_shot(root, cfg, name):
     # Individual imports should not parse the entire long-form season.
     marker = check_marker(root, cfg)
     key, _, number = name.rpartition("-")
     if key not in marker["episodes"] or not number.isdigit():
         raise ValueError("Unknown shot")
-    item = read(root / "writing" / f"{key}.json")
-    if marker["episodes"][key] != signature(item):
-        raise ValueError("Astra script changed")
+    item = checked_episode(root, key, marker["episodes"][key])
     for shot in prompts(cfg, [item]):
         if shot["id"] == name:
             return shot
@@ -363,5 +405,9 @@ def ready(root, cfg):
             or [s["id"] for s in items] != ids(cfg)
             or read(root / "image-prompts.json") != prompts(cfg, items)):
         raise ValueError("The approved plan, profile or prompt queue changed")
+    if (root / "scripted.json").exists() or (root / "scripts").exists():
+        scripts = [check_script(root, item) for item in items]
+        if read(root / "scripted.json") != receipt(cfg, scripts):
+            raise ValueError("The script approval in scripted.json changed")
     batch.prepare(root, items, cfg["handle"])
     return items

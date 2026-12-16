@@ -42,7 +42,8 @@ def advance(root, cfg, *, role):
         if role == "script_writer" and (root / "reviews").exists():
             instructions, _, raw = prompt.rpartition("\n")
             context = json.loads(raw)
-            rejected = [read(p) for name in context.get("ids", [])
+            ids = context.get("ids") or [context["outline"]["id"]]
+            rejected = [read(p) for name in ids
                         for p in sorted((root / "reviews").glob(f"*/{name}.json"))]
             if rejected:
                 context["rejected_stories_to_replace"] = [s["description"] for s in rejected]
@@ -60,10 +61,6 @@ def advance(root, cfg, *, role):
         last_request = source
         result = read(answer)
         check_shape(result, schema)
-        if rejected and schema == astra.GROUP:
-            for item in result["items"]:
-                if any(item["scenes"] == old["scenes"] for old in rejected):
-                    raise ValueError(f"Rewrite the rejected narration for {item['id']}")
         return result
 
     try:
