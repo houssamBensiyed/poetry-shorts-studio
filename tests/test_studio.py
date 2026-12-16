@@ -16,15 +16,17 @@ from reels import artwork, astra, narration, planning, studio, timing
 from reels.common import read, save
 
 
-def fixture(prompt):
+def fixture(prompt, schema=None):
     cfg = json.loads(prompt.splitlines()[-1])
+    if "episodes" in cfg:
+        return {"items": [{"id": shot["id"], "content": "Garden path at " + shot["id"]}
+                          for episode in cfg["episodes"] for shot in episode["shots"]]}
     items = []
     for name in cfg["ids"]:
         scenes = []
         for i in range(cfg["shots"]):
             n = cfg["words"] // cfg["shots"] + (i < cfg["words"] % cfg["shots"])
-            scenes.append({"voice": f"{name}-{i}" + " word" * (n-1),
-                           "content": f"Walk through the garden {name} on path {i}"})
+            scenes.append({"voice": f"{name}-{i}" + " word" * (n-1)})
         items.append({"id": name, "title": f"Episode {name}", "description": f"Episode {name} #nature",
                       "narrator": "female", "performance_direction": "Gently",
                       "scenes": scenes, "piano_cue": next(iter(cfg["music_choices"]))})
@@ -92,7 +94,7 @@ class StudioTests(unittest.TestCase):
         first = self.stage("write-cloud")
         self.assertEqual(first["stage"], "waiting_for_astra")
         self.assertEqual(first["model"], "gpt-6.3-astra")
-        self.assertEqual(first["agent"], "astra_writer")
+        self.assertEqual(first["agent"], "script_writer")
         self.assertEqual(first, self.stage("write-cloud"))
         self.assertNotIn("prompt", first)
         for stage in ("write", "run"):
@@ -109,6 +111,18 @@ class StudioTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Finish all Astra"):
             self.stage("next-images")
         save(second["answer"], fixture(read(second["request"])["prompt"]))
+        for count in (0, 2):
+            visual = self.stage("write-cloud")
+            self.assertEqual(visual["agent"], "prompt_writer")
+            self.assertEqual(visual["model"], "gpt-6.3-astra")
+            self.assertEqual(visual["prompts"], count)
+            self.assertTrue(visual["scripts_complete"])
+            self.assertFalse(visual["writing_complete"])
+            with self.assertRaisesRegex(ValueError, "Finish all Astra"):
+                self.stage("images-cloud")
+            packet = read(visual["request"])
+            self.assertEqual(packet["schema"], astra.PROMPTS)
+            save(visual["answer"], fixture(packet["prompt"]))
         done = self.stage("write-cloud")
         self.assertTrue(done["writing_complete"])
         self.assertEqual(done, self.stage("write-cloud"))
@@ -136,7 +150,67 @@ class StudioTests(unittest.TestCase):
         reply = fixture(read(retry["request"])["prompt"])
         self.assertEqual([item["id"] for item in reply["items"]], ["REEL-002"])
         save(retry["answer"], reply)
+        pending = self.stage("write-cloud")
+        prompts = fixture(read(pending["request"])["prompt"])
+        prompts["items"][0]["voice"] = "rewrite"
+        save(pending["answer"], prompts)
+        with self.assertRaisesRegex(ValueError, "repair"):
+            self.stage("write-cloud")
+        del prompts["items"][0]["voice"]
+        save(pending["answer"], prompts)
         self.assertTrue(self.stage("write-cloud")["writing_complete"])
+
+    def test_cloud_rejects_changed_narration_or_misassigned_shots(self):
+        pending = self.stage("write-cloud")
+        save(pending["answer"], fixture(read(pending["request"])["prompt"]))
+        visual = self.stage("write-cloud")
+        script = self.root / "scripts/REEL-001.json"
+        original = read(script)
+        self.assertEqual(set(original["scenes"][0]), {"voice"})
+        save(script, {**original, "title": "Wrong story"})
+        with self.assertRaisesRegex(ValueError, "scripted.json"):
+            self.stage("write-cloud")
+        save(script, original)
+        reply = fixture(read(visual["request"])["prompt"])
+        reply["items"].reverse()
+        save(visual["answer"], reply)
+        with self.assertRaisesRegex(ValueError, "shot IDs"):
+            self.stage("write-cloud")
+        self.assertFalse(self.stage("status")["writing_complete"])
+
+    def test_image_agent_gets_exact_pending_shots_only(self):
+        self.write()
+        with self.assertRaisesRegex(ValueError, "four"):
+            self.stage("images-cloud", limit=5)
+        task = self.stage("images-cloud", limit=2)
+        self.assertEqual(task["agent"], "image_generator")
+        self.assertEqual(task, self.stage("images-cloud", limit=2))
+        self.assertNotIn("requests", task)
+        packet = read(task["request"])
+        self.assertEqual(packet["batch"], str(self.root))
+        self.assertEqual(packet["tool"], "GPT Image")
+        self.assertEqual(packet["aspect"], "9:16")
+        self.assertEqual(packet["requests"], read(self.root / "image-prompts.json"))
+        self.assertEqual(packet["references"], self.stage("next-images")["references"])
+        for i, shot in enumerate(task["shots"]):
+            self.assertEqual(self.stage("images-cloud", limit=2)["shots"], task["shots"][i:])
+            path = self.parent / "new.png"
+            path.write_bytes(png(i))
+            self.stage("accept-image", shot=shot, file=path)
+        self.assertEqual(self.stage("images-cloud")["stage"], "images_complete")
+
+    def test_resume_prior_combined_episode(self):
+        self.config(count=2, writer_group=1)
+        self.write()
+        first = read(self.root / "writing/REEL-001.json")
+        self.root = self.parent / "legacy"
+        self.config(count=2, writer_group=1)
+        (self.root / "writing").mkdir()
+        save(self.root / "writing/REEL-001.json", first)
+        with patch.object(astra, "write", side_effect=fixture) as writer:
+            self.assertTrue(self.stage("write")["writing_complete"])
+            self.assertEqual(writer.call_count, 2)
+        self.assertEqual(read(self.root / "plan.json")[0], first)
 
     def test_270_both_formats_and_all_prompts(self):
         for example in ("reels", "long"):
@@ -167,7 +241,7 @@ class StudioTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Finish all Astra"):
                 self.stage("accept-image", shot="REEL-001-0001", file=Path("imaginary.png"))
             self.assertEqual(self.stage("run")["stage"], "waiting_for_gpt_image")
-            self.assertEqual(writer.call_count, 2)
+            self.assertEqual(writer.call_count, 4)
         with patch.object(narration, "run") as speak:
             with self.assertRaisesRegex(ValueError, "Finish all images"):
                 self.stage("voice")
@@ -178,18 +252,21 @@ class StudioTests(unittest.TestCase):
 
     def test_invalid_item_resumes_without_regenerating_valid_siblings(self):
         self.config(count=2)
-        def bad(prompt):
+        def bad(prompt, schema=None):
             reply = fixture(prompt)
-            a, b = reply["items"]
-            b["scenes"][0]["content"] = " " + a["scenes"][1]["content"].upper() + "!"
+            if schema == astra.PROMPTS:
+                a, b = reply["items"][1:3]
+                b["content"] = " " + a["content"].upper() + "!"
             return reply
         with patch.object(astra, "write", side_effect=bad):
             with self.assertRaisesRegex(ValueError, "Duplicate image prompt"):
                 self.stage("write")
-        self.assertEqual(self.stage("status")["scripts"], 1)
+        self.assertEqual(self.stage("status")["scripts"], 2)
+        self.assertEqual(self.stage("status")["prompts"], 3)
         with patch.object(astra, "write", side_effect=fixture) as writer:
             self.stage("write")
-            self.assertEqual(json.loads(writer.call_args.args[0].splitlines()[-1])["ids"], ["REEL-002"])
+            self.assertEqual(writer.call_count, 1)
+            self.assertEqual([s["id"] for s in fixture(writer.call_args.args[0])["items"]], ["REEL-002-0001"])
 
     def test_images_detect_exact_mirror_and_reencoded_across_batches(self):
         self.write()
@@ -213,28 +290,32 @@ class StudioTests(unittest.TestCase):
 
     def test_long_outline_resumes_at_next_section(self):
         self.config(format="long", duration_seconds=1200, shot_seconds=15)
-        self.assertEqual(self.stage("estimate")["writer_calls"], 3)
+        self.assertEqual(self.stage("estimate")["writer_calls"], 5)
 
         def section(prompt, schema):
             cfg = json.loads(prompt.splitlines()[-1])
+            if schema == astra.PROMPTS:
+                return fixture(prompt)
             if "sections" in schema["properties"]:
                 return {"id": "VID-001", "title": "A long walk", "description": "Two gardens",
                         "performance_direction": "Calm", "narrator": "male", "piano_cue": "none",
                         "sections": ["Dawn", "Dusk"]}
-            return {"scenes": [{"voice": "leaf " * (cfg["words"] // cfg["shots"]),
-                                "content": f"Garden at {cfg['summary']} flower {i}"}
+            return {"scenes": [{"voice": "leaf " * (cfg["words"] // cfg["shots"])}
                                for i in range(cfg["shots"])]}
 
         with patch.object(astra, "write", side_effect=section) as writer:
             self.assertFalse(self.stage("write", limit=2)["writing_complete"])
+            self.assertTrue(self.stage("write", limit=1)["scripts_complete"])
+            self.assertEqual(self.stage("write", limit=1)["prompts"], 40)
             self.assertTrue(self.stage("write", limit=1)["writing_complete"])
-            self.assertEqual(writer.call_count, 3)
+            self.assertEqual(writer.call_count, 5)
         self.assertEqual(len(read(self.root / "image-prompts.json")), 80)
         original = self.root
         self.root = self.parent / "cloud"
         self.config(format="long", duration_seconds=1200, shot_seconds=15)
-        for _ in range(3):
+        for role in ["script_writer"] * 3 + ["prompt_writer"] * 2:
             pending = self.stage("write-cloud")
+            self.assertEqual(pending["agent"], role)
             packet = read(pending["request"])
             save(pending["answer"], section(packet["prompt"], packet["schema"]))
         self.assertTrue(self.stage("write-cloud")["writing_complete"])
@@ -252,6 +333,8 @@ class StudioTests(unittest.TestCase):
     def test_api_limit_cache_and_tampering(self):
         self.config(image_source="api", style={"template": "A scene {{CONTENT}}"}, format="long")
         self.write()
+        with self.assertRaisesRegex(ValueError, "image_source codex"):
+            self.stage("images-cloud")
         replies = [{"data": [{"b64_json": base64.b64encode(png(i, wide=True)).decode()}]} for i in (1, 2)]
         with patch.object(artwork, "openai", side_effect=replies) as api:
             self.assertEqual(self.stage("images", limit=1)["images"], 1)

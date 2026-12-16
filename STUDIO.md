@@ -4,10 +4,10 @@ Tell Codex the channel, subject, number of videos, format, duration and any crea
 
 Create one private production per format and duration. The examples below are editable starting points. A production only spends provider quota when generation stages are invoked. No stage publishes media.
 
-| Example brief | Each video | Output | Astra calls¹ | New images |
-| --- | --- | --- | ---: | ---: |
-| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 30 | 1,080 |
-| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 270 | 10,800 |
+| Example brief | Each video | Output | Script calls¹ | Prompt calls¹ | New images |
+| --- | --- | --- | ---: | ---: | ---: |
+| [270 reels](examples/channels/reels.json) | 15 seconds, 4 shots | 1080 × 1920 | 30 | 30 | 1,080 |
+| [270 long videos](examples/channels/long.json) | 10 minutes, 40 shots | 1920 × 1080 | 270 | 270 | 10,800 |
 
 ¹ Estimates exclude retries. The second example is 45 hours of video. Allow about **125 GB for MP4s alone** at the configured bitrate cap, plus images, recordings and working space. Use a large volume or several smaller productions with distinct ID prefixes. Keeping those productions under the same parent preserves the channel's duplicate checks. The minimum image count is one per scene. Doubling the second example's shot spacing to 30 seconds cuts that count to 5,400.
 
@@ -35,7 +35,7 @@ Reuse the virtual environment once installed. In a fresh shell, activate it agai
 | `shot_seconds` | Target spacing. The shot count is duration divided by spacing, rounded up. Actual cuts follow the voice. Defaults are 4 for reels and 12 for landscape. |
 | `words_per_minute`, `writer_group` | Target speech pace and maximum episodes per Astra call. The planner reduces group size as episodes grow. Very long episodes get an outline and separately saved sections. |
 | `style` | `studio` uses the approved painted reference. Alternatively give an object with a `template`, one `{{CONTENT}}` slot, optional `{{ASPECT}}` and optional `references` array of JPEG filenames beside the brief. See the landscape example. |
-| `image_source`, `quality` | `codex` uses GPT Image through the orchestrator. `api` uses the GPT Image 1.5 API with `low`, `medium` or `high` quality. The API defaults to low. Tool settings depend on the available Codex image tool. |
+| `image_source`, `quality` | `codex` uses GPT Image through the image agent. `api` uses the GPT Image 1.5 API with `low`, `medium` or `high` quality. The API defaults to low. Tool settings depend on the available Codex image tool. |
 | `take_size`, `voice_direction` | Default 1 for separate acting notes. For poetry with a shared delivery, group 2–20 readings per narrator within 300 seconds of target duration. Use 1 for long videos and custom voice direction. |
 | `music`, `captions` | Choose `auto` or `none` and `reference` or `pop`. Short scores follow narration. Longer videos loop the selected track with a final fade. |
 
@@ -49,11 +49,14 @@ The active model runs the following command from the checkout. The user can requ
 python3 -m reels.studio "$BATCH" write-cloud
 ```
 
-On `waiting_for_astra`, the orchestrator follows [AGENTS.md](AGENTS.md) to launch [astra_writer](.codex/agents/astra_writer.toml) or select the same model explicitly where named roles are unavailable. The command prepares the request. Codex performs the delegation. A shell by itself will wait for an answer on disk.
+On `waiting_for_astra`, read the returned `agent` name and follow [AGENTS.md](AGENTS.md). The command prepares the request. Codex performs the delegation.
+
+1. [script_writer](.codex/agents/script_writer.toml) writes the narration and metadata for the entire batch. Each scene contains only a `voice` line. The studio checks the words, titles and casting, then records the script hashes in `scripted.json`.
+2. [prompt_writer](.codex/agents/prompt_writer.toml) receives narration beats with stable shot IDs. It returns just an ID and `content` for each. The studio checks the IDs and rejects duplicate descriptions, then inserts each accepted description into the fixed style template. A retry requests only outstanding work.
 
 Each request has its own private `astra/<hash>/request.json` containing a prompt and JSON schema. Only the delegated writer should save `answer.json` beside it. Run `write-cloud` again to validate and advance. The same command resumes after interruptions and leaves completed scripts and long-form sections in place. The model selection comes from Codex. An answer file alone cannot authenticate its author.
 
-For a writing-only test, stop when the command returns `"writing_complete": true`. For production, start `next-images` after that point. A missing model or a missing shared folder blocks cloud writing. No additional Codex login or OpenAI API key is needed for this route.
+Use `status` for separate `scripts`, `prompts` and `images` counts. For a writing-only test, stop when the command returns `"writing_complete": true`. For production, start `images-cloud` after that point. A missing model or a missing shared folder blocks cloud writing. No additional Codex login or OpenAI API key is needed for this route.
 
 ### Standalone CLI
 
@@ -69,7 +72,7 @@ This starts short-lived, read-only Codex sessions pinned to GPT-6.3 Astra. Use `
 
 ### Shared checks
 
-The writer supplies narration, titles, descriptions, casting, performance notes, music choices and all scene prompts. The studio inserts those prompts into the fixed style template. It checks the shot counts, word budget, titles, scripts and normalised prompt text. A completed production plan contains `writing/`, optional `outlines/`, `plan.json`, `image-prompts.json`, `written.json` and the posting metadata in `reels.json`. Freeze the brief, references and repository path after starting. Keep new revisions in fresh directories. Verify factual claims against sources before generating art.
+Both routes save scripts under `scripts/`, visual descriptions under `visuals/` and merged episodes under `writing/`. A completed production plan contains optional `outlines/`, `plan.json`, `image-prompts.json`, `written.json` and the posting metadata in `reels.json`. Freeze the brief, references and repository path after starting. Keep new revisions in fresh directories. Verify factual claims against sources before generating art.
 
 ## Generate separate images
 
@@ -79,7 +82,15 @@ For a previous generation outside this workflow, optionally index a directory of
 python3 -m reels.studio "$BATCH" remember --file /path/to/older/illustrations
 ```
 
-For the default Codex route, the orchestrator gets a small group, calls GPT Image once per saved prompt using the returned references, and imports each generated PNG. Replace the sample ID and path with the actual result. The CLI never treats a missing image as permission to switch to a paid API.
+For the default Codex route, the orchestrator requests one to four pending shots at a time.
+
+```bash
+python3 -m reels.studio "$BATCH" images-cloud --limit 1
+```
+
+On `waiting_for_gpt_image`, delegate the returned `request` path to [image_generator](.codex/agents/image_generator.toml). The worker inherits the current Codex model and uses the GPT Image tool to generate each shot. It inspects the references, uses the saved prompts verbatim and runs `accept-image` for each PNG. Wait for the worker to finish. Review the results, then repeat until the preview limit or `images_complete`. A missing image tool stops this route. Never automatically switch to a paid API.
+
+For manual inspection or recovery, these commands show the same pending shots and import one result. Replace the sample ID and path with the actual result.
 
 ```bash
 python3 -m reels.studio "$BATCH" next-images --limit 4

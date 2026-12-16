@@ -19,11 +19,12 @@ def array(item):
 
 
 TEXT = {"type": "string"}
-SCENE = record(voice=TEXT, content=TEXT)
+SCENE = record(voice=TEXT)
 CAST = {"type": "string", "enum": ["male", "female"]}
 EPISODE = record(id=TEXT, title=TEXT, description=TEXT, narrator=CAST,
                  performance_direction=TEXT, piano_cue=TEXT, scenes=array(SCENE))
 GROUP = record(items=array(EPISODE))
+PROMPTS = record(items=array(record(id=TEXT, content=TEXT)))
 
 
 def write(prompt, schema=GROUP):

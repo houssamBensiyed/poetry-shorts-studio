@@ -140,6 +140,26 @@ def next_images(root, cfg, limit):
             "requests": requests}
 
 
+def cloud_request(root, cfg, limit):
+    """Give the image agent exact prompts and references without filling the parent chat."""
+    if cfg["image_source"] != "codex":
+        raise ValueError("images-cloud requires image_source codex")
+    if limit > 4:
+        raise ValueError("Assign at most four shots per image agent")
+    group = next_images(root, cfg, limit)
+    if not group["requests"]:
+        return {"stage": "images_complete"}
+    packet = {"agent": "image_generator", "tool": "GPT Image", "batch": str(root),
+              "checkout": str(Path(__file__).resolve().parents[1]), "aspect": cfg["aspect"],
+              "references": group["references"], "requests": group["requests"]}
+    folder = root / "image-requests"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{planning.signature(packet)}.json"
+    batch.write_once(path, packet)
+    return {"stage": "waiting_for_gpt_image", "agent": packet["agent"], "tool": packet["tool"],
+            "request": str(path), "shots": [shot["id"] for shot in group["requests"]]}
+
+
 def accept(root, cfg, db, shot, data):
     path, receipt = paths(root, shot)
     hashes = fingerprint(data)

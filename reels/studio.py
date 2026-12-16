@@ -13,15 +13,19 @@ from urllib.error import HTTPError
 from . import artwork, batch, cloud_writer, narration, planning, render
 from .common import read, save
 
-STAGES = ("estimate", "remember", "write-cloud", "write", "next-images", "accept-image", "images", "voice", "render",
-          "verify", "status", "run")
+STAGES = ("estimate", "remember", "write-cloud", "write", "images-cloud", "next-images",
+          "accept-image", "images", "voice", "render", "verify", "status", "run")
 
 
 def status(root, cfg):
     total = cfg["count"] * cfg["shots"]
+    complete = (root / "written.json").is_file()
+    folder = root / ("scripts" if (root / "scripts").exists() else "writing")
     return {
-        "videos": cfg["count"], "scripts": sum(1 for _ in (root / "writing").glob("*.json")),
-        "writing_complete": (root / "written.json").is_file(),
+        "videos": cfg["count"], "scripts": sum(1 for _ in folder.glob("*.json")),
+        "scripts_complete": complete or (root / "scripted.json").is_file(),
+        "prompts": total if complete else sum(len(read(p)) for p in (root / "visuals").glob("*.json")),
+        "writing_complete": complete,
         "images": sum(1 for _ in (root / "images").glob("*/*.json")), "required_images": total,
         "voices": sum(1 for _ in (root / "jobs").glob("*/voice/manifest.json")),
         "finished": sum(1 for _ in (root / "videos").glob("*.mp4")),
@@ -79,8 +83,8 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
         return {**planning.estimate(cfg), "disk_free_gb": round(shutil.disk_usage(root).free / 1e9, 2)}
     if stage == "status":
         return status(root, cfg)
-    if limit is not None and (limit < 1 or stage not in ("write", "images", "next-images")):
-        raise ValueError("Use a positive --limit with write, images or next-images")
+    if limit is not None and (limit < 1 or stage not in ("write", "images", "images-cloud", "next-images")):
+        raise ValueError("Use a positive --limit with write, images, images-cloud or next-images")
     if ids and (stage not in ("voice", "render", "verify") or set(ids) - set(planning.ids(cfg))):
         raise ValueError("Use valid --ids with voice, render or verify")
     if stage == "remember" and not file:
@@ -112,6 +116,8 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
             return {"accepted": shot}
         if stage == "next-images":
             return artwork.next_images(root, cfg, limit or 1)
+        if stage == "images-cloud":
+            return artwork.cloud_request(root, cfg, limit or 1)
         items = planning.ready(root, cfg)
         if stage in ("images", "run"):
             if cfg["image_source"] == "api":

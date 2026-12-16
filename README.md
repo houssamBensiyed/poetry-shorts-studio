@@ -4,11 +4,19 @@ Produce private batches of vertical reels or landscape videos for a channel and 
 
 ## Codex Web
 
-Open this repository on `main` in Codex Web. Try a small writing check first.
+Open this repository on `main` in Codex Web. Try one scene first.
 
-> Plan one 15-second reel for @Lyrune about a small act of love. Delegate the script and all four scene prompts to GPT-6.3 Astra. Stop before generating images or audio.
+> Plan one 15-second reel for @Lyrune about a small act of love. Use the three studio agents. Write all four scene prompts, generate only the first image and stop for review.
 
-[AGENTS.md](AGENTS.md) directs your current model to delegate to [astra_writer](.codex/agents/astra_writer.toml). The [cloud writing stage](STUDIO.md#codex-web) passes private request and answer files between agents. It uses native Codex delegation without a second CLI login. The environment must offer GPT-6.3 Astra as a subagent and a shared writable folder.
+[AGENTS.md](AGENTS.md) directs your current model to run three agents in order.
+
+| Agent | Model or tool | Output |
+| --- | --- | --- |
+| [script_writer](.codex/agents/script_writer.toml) | GPT-6.3 Astra | All scripts, casting, acting notes and metadata |
+| [prompt_writer](.codex/agents/prompt_writer.toml) | GPT-6.3 Astra | A unique scene description for every locked narration beat |
+| [image_generator](.codex/agents/image_generator.toml) | Native GPT Image tool | One checked PNG per assigned shot |
+
+The [cloud workflow](STUDIO.md#codex-web) keeps the scripts, prompts and artwork in a shared private folder. Each agent receives a small assignment. Your main model coordinates the handoffs and runs narration, rendering and verification. The environment must offer GPT-6.3 Astra as a subagent and the native image tool to the image agent.
 
 ## Start a new channel batch
 

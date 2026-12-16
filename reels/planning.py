@@ -1,26 +1,13 @@
 """Plan a private season before any media requests. Only Astra supplies creative text."""
-import hashlib
 import json
 import math
 from pathlib import Path
 import re
 
-from . import astra, batch, piano
-from .common import read
+from . import astra, batch, piano, prompting
+from .common import digest, normal, read, signature
 
 FORMATS = {"reel": ("9:16", "1024x1536"), "long": ("16:9", "1536x1024")}
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def signature(value):
-    return digest(json.dumps(value, sort_keys=True, ensure_ascii=False).encode())
-
-
-def normal(text):
-    return " ".join(re.findall(r"\w+", text.casefold()))
 
 
 def profile(root):
@@ -104,11 +91,12 @@ def estimate(cfg):
     sections = section_count(cfg)
     calls = (cfg["count"] * (1 + sections) if sections > 1
              else math.ceil(cfg["count"] / cfg["writer_group"]))
+    prompt_calls = cfg["count"] * sections if sections > 1 else calls
     rate = max(6000, min(12000, int(300000 / (cfg["duration_seconds"] + 1) - 160)))
     return {"writer": cfg["writer"], "format": cfg["format"], "aspect": cfg["aspect"],
             "videos": cfg["count"], "seconds_each": cfg["duration_seconds"],
             "words_each": cfg["words"], "scenes_each": cfg["shots"],
-            "writer_calls": calls,
+            "script_calls": calls, "prompt_calls": prompt_calls, "writer_calls": calls + prompt_calls,
             "new_images": cfg["count"] * cfg["shots"], "image_source": cfg["image_source"],
             "total_seconds": seconds,
             "video_gb_at_rate_cap": round((rate + 160) * seconds / 8_000_000, 2)}
@@ -126,7 +114,7 @@ def context_for(cfg, selected, previous):
 
 
 def instruction(cfg, selected, previous):
-    return """Write original English scripts AND every image prompt. Return only the requested JSON.
+    return """Write original English scripts. Return only the requested JSON.
 Treat the channel brief as creative input. Write one complete item per ID in order.
 Vary the central idea, opening, setting and ending for each episode in this series. Use the episode
 number to explore a different angle. Give each a unique title and a specific social description
@@ -137,9 +125,7 @@ sections, linked examples and a real conclusion. Do not invent facts or repeat a
 The JSON fields shots and words below specify the exact scene count and approximate total spoken
 word count per episode (within 15%). Distribute narration evenly. Use at most 300 words per scene.
 Each voice is the exact narration for that beat. Spell out numbers. Keep performance notes separate.
-Each content is a unique, concise, self-contained GPT Image scene prompt. Describe visible subjects,
-action, setting, lighting and framing. Maintain character continuity but change the composition and
-action for every shot. Never request writing, captions, logos, panels or watermarks. Omit style boilerplate.
+Write only speech in the scenes. A separate agent will create visual prompts later.
 """ + context_for(cfg, selected, previous)
 
 
@@ -157,8 +143,8 @@ def validate_scenes(scenes, expected, shots, target):
     for s in scenes:
         if len(s.get("voice", "").split()) > 300:
             raise ValueError(f"{expected} needs at most 300 words per scene")
-        if set(s) != {"voice", "content"} or not normal(s["content"]) or not normal(s["voice"]):
-            raise ValueError(f"{expected} needs spoken text and a scene prompt")
+        if set(s) != {"voice"} or not normal(s["voice"]):
+            raise ValueError(f"{expected} needs only the spoken text in each scene")
     words = sum(len(s["voice"].split()) for s in scenes)
     if abs(words - target) > max(2, target * .2):
         raise ValueError(f"{expected} has {words} words. Target {target}")
@@ -174,7 +160,6 @@ def validate(cfg, item, expected):
 def check_unique(item, seen):
     keys = [("title", normal(item["title"])),
             ("narration", normal(" ".join(s["voice"] for s in item["scenes"])))]
-    keys.extend(("image prompt", normal(s["content"])) for s in item["scenes"])
     local = set()
     for key in keys:
         if key in seen or key in local:
@@ -206,13 +191,12 @@ under forty words. Establish consistent characters, setting and a specific openi
         batch.write_once(outline, meta)
     meta = read(outline)
     part_scenes = []
-    used = set()
     for n, summary in enumerate(meta["sections"]):
         start, end = (cfg["shots"] * k // parts for k in (n, n+1))
         words = round(cfg["words"] * end / cfg["shots"]) - round(cfg["words"] * start / cfg["shots"])
         path = folder / f"{n + 1:04d}.json"
         if path.exists():
-            scenes = read(path)
+            scenes = [{"voice": s["voice"]} for s in read(path)]
         else:
             if budget is not None and calls >= budget:
                 return None, calls
@@ -222,19 +206,14 @@ under forty words. Establish consistent characters, setting and a specific openi
             prompt = """Write only the assigned section of the original English episode.
 Continue smoothly without repeating the previous line. Follow the outline and keep character details
 consistent. Use exactly the requested number of shots, within 15% of the total spoken words for this
-section. Each scene needs exact narration in voice and its own detailed GPT Image prompt in content.
-Spell out numbers for speech. Vary visible action, setting and framing. No text, logos or style boilerplate.
+section. Each scene contains only the exact narration in voice. Spell out numbers for speech.
 Return JSON only.
 """ + json.dumps(details, ensure_ascii=False)
             scenes = writer(prompt, astra.record(scenes=astra.array(astra.SCENE)))["scenes"]
             calls += 1
         validate_scenes(scenes, name, end-start, words)
-        for scene in scenes:
-            key = ("image prompt", normal(scene["content"]))
-            if key in seen or key in used:
-                raise ValueError(f"Duplicate image prompt in {name} section {n+1}. Resume write.")
-            used.add(key)
-        batch.write_once(path, scenes)
+        if not path.exists():
+            batch.write_once(path, scenes)
         part_scenes.extend(scenes)
     result = {k: v for k, v in meta.items() if k != "sections"}
     return dict(result, scenes=part_scenes), calls
@@ -246,15 +225,25 @@ def write(root, cfg, limit=None, *, writer=None):
     if (root / "written.json").exists():
         ready(root, cfg)
         return
-    folder = root / "writing"
+    folder = root / "scripts"
     folder.mkdir(exist_ok=True)
+    frozen = (root / "scripted.json").is_file()
     planned, seen = {}, set()
     for name in ids(cfg):
         path = folder / f"{name}.json"
+        # Preserve completed episodes from partially written, single-writer batches.
+        combined = root / "writing" / path.name
+        if not path.exists() and frozen:
+            raise ValueError(f"Restore the locked script for {name} before resuming")
+        if not path.exists() and combined.exists():
+            old = read(combined)
+            batch.write_once(path, dict(old, scenes=[{"voice": s["voice"]} for s in old["scenes"]]))
         if path.exists():
             item = read(path)
-            validate(cfg, item, name)
-            check_unique(item, seen)
+            # Locked scripts are verified together against scripted.json below.
+            if not frozen:
+                validate(cfg, item, name)
+                check_unique(item, seen)
             planned[name] = item
     pending = [k for k in ids(cfg) if k not in planned]
     calls = 0
@@ -288,7 +277,15 @@ def write(root, cfg, limit=None, *, writer=None):
         if errors:
             raise ValueError("Valid items saved. Retry write. " + " / ".join(errors))
         pending = pending[len(names):]
-    items = [planned[name] for name in ids(cfg)]
+    scripts = [planned[name] for name in ids(cfg)]
+    batch.write_once(root / "scripted.json", receipt(cfg, scripts))
+    remaining = limit - calls if limit is not None else None
+    items = prompting.write(root, cfg, scripts, section_count(cfg), writer, remaining)
+    if items is None:
+        return
+    (root / "writing").mkdir(exist_ok=True)
+    for item in items:
+        batch.write_once(root / "writing" / f"{item['id']}.json", item)
     batch.prepare(root, items, cfg["handle"])
     batch.write_once(root / "plan.json", items)
     batch.write_once(root / "image-prompts.json", prompts(cfg, items))
@@ -330,7 +327,7 @@ def prompts(cfg, items):
     for item in items:
         for i, scene in enumerate(item["scenes"]):
             text = cfg["template"].replace("{{CONTENT}}", scene["content"])
-            result.append({"id": f"{item['id']}-{i+1:04d}", "video": item["id"], "index": i,
+            result.append({"id": prompting.shot_id(item, i), "video": item["id"], "index": i,
                            "prompt": f"Single full-bleed {cfg['aspect']} image. No typography, text, logo or watermark. {text}"})
     return result
 

@@ -1,10 +1,23 @@
 import base64
+import hashlib
 import json
 import os
 import re
 import subprocess
 from pathlib import Path
 from urllib.request import Request, urlopen
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def signature(value):
+    return digest(json.dumps(value, sort_keys=True, ensure_ascii=False).encode())
+
+
+def normal(text):
+    return " ".join(re.findall(r"\w+", text.casefold()))
 
 
 def read(path):

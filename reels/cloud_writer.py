@@ -33,13 +33,14 @@ def advance(root, cfg):
 
     def request(prompt, schema=astra.GROUP):
         nonlocal last_request
-        packet = {"model": astra.MODEL, "prompt": prompt, "schema": schema}
+        agent = "prompt_writer" if schema == astra.PROMPTS else "script_writer"
+        packet = {"agent": agent, "model": astra.MODEL, "prompt": prompt, "schema": schema}
         folder = root / "astra" / planning.signature(packet)
         folder.mkdir(parents=True, exist_ok=True)
         source, answer = folder / "request.json", folder / "answer.json"
         batch.write_once(source, packet)
         if not answer.is_file():
-            raise AwaitingAstra(source)
+            raise AwaitingAstra(source, agent)
         if answer.is_symlink():
             raise ValueError("Expected a regular Astra answer file")
         last_request = source
@@ -50,8 +51,8 @@ def advance(root, cfg):
     try:
         planning.write(root, cfg, writer=request)
     except AwaitingAstra as pending:
-        source = pending.args[0]
-        return {"stage": "waiting_for_astra", "model": astra.MODEL, "agent": "astra_writer",
+        source, agent = pending.args
+        return {"stage": "waiting_for_astra", "model": astra.MODEL, "agent": agent,
                 "request": str(source), "answer": str(source.with_name("answer.json"))}
     except ValueError as exc:
         if last_request is None:

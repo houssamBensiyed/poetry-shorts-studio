@@ -1,0 +1,98 @@
+"""Astra's visual pass. Only a matching shot ID and scene description can be added."""
+import json
+
+from . import astra, batch
+from .common import normal, read, signature
+
+
+def shot_id(script, index):
+    return f"{script['id']}-{index+1:04d}"
+
+
+def groups(cfg, scripts, sections):
+    # A long section gets the preceding composition as continuity context.
+    for start in range(0, len(scripts), cfg["writer_group"]):
+        episodes = scripts[start:start+cfg["writer_group"]]
+        for part in range(sections):
+            first = cfg["shots"] * part // sections
+            end = cfg["shots"] * (part + 1) // sections
+            yield episodes, first, end
+
+
+def instruction(cfg, episodes, first, end, known):
+    context = {"channel": cfg["channel"], "brief": cfg["brief"], "aspect": cfg["aspect"],
+               "episodes": []}
+    ids = []
+    for script in episodes:
+        shots = []
+        for i in range(first, end):
+            key = shot_id(script, i)
+            if key not in known:
+                shots.append({"id": key, "voice": script["scenes"][i]["voice"]})
+                ids.append(key)
+        if shots:
+            anchors = [known[shot_id(script, i)] for i in sorted({0, first-1, end-1})
+                       if i >= 0 and shot_id(script, i) in known]
+            context["episodes"].append({"title": script["title"], "narrator": script["narrator"],
+                                        "continuity": anchors, "shots": shots})
+    if not ids:
+        return [], ""
+    return ids, """Write one distinct GPT Image scene description per supplied shot ID in order.
+Use the narration as the story. Return only items with id and content. Preserve the IDs exactly.
+Aim for 35 to 50 words per prompt. Include the subject, action, setting, light and framing.
+Maintain character details across a story, using available continuity examples. Vary the action,
+viewpoint and composition at every cut. Give each episode distinct settings and visual motifs.
+Keep the main gesture inside the central crop. Omit style boilerplate. Never request captions,
+writing, logos, borders, panels or watermarks. Do not repeat or revise the narration.
+""" + json.dumps(context, ensure_ascii=False)
+
+
+def write(root, cfg, scripts, sections, writer, remaining):
+    folder = root / "visuals"
+    folder.mkdir(exist_ok=True)
+    known, seen = {}, set()
+    for path in folder.glob("*.json"):
+        part = read(path)
+        if path.stem != signature(part) or known.keys() & part.keys():
+            raise ValueError("Visual prompt checkpoint changed or overlaps another group")
+        known.update(part)
+        seen.update(normal(text) for text in part.values())
+    if not known:
+        # Recover prior combined answers if an older run paused mid-season.
+        for path in (root / "writing").glob("*.json"):
+            item = read(path)
+            for i, scene in enumerate(item["scenes"]):
+                known[shot_id(item, i)] = scene["content"]
+        if known:
+            batch.write_once(folder / f"{signature(known)}.json", known)
+            seen.update(normal(text) for text in known.values())
+    if len(known) != len(seen):
+        raise ValueError("Duplicate image prompt in saved work")
+    for episodes, first, end in groups(cfg, scripts, sections):
+        ids, prompt = instruction(cfg, episodes, first, end, known)
+        if not ids:
+            continue
+        if remaining == 0:
+            return None
+        reply = writer(prompt, astra.PROMPTS)["items"]
+        if remaining is not None:
+            remaining -= 1
+        if [row["id"] for row in reply] != ids:
+            raise ValueError("Prompt writer returned the wrong shot IDs or order")
+        accepted, rejected = {}, []
+        for row in reply:
+            key, content = row["id"], row["content"]
+            normalized = normal(content)
+            if set(row) != {"id", "content"} or not normalized or normalized in seen:
+                rejected.append(key)
+                continue
+            accepted[key] = content
+            seen.add(normalized)
+        if accepted:
+            batch.write_once(folder / f"{signature(accepted)}.json", accepted)
+            known.update(accepted)
+        if rejected:
+            raise ValueError(f"Duplicate image prompt or invalid content for {rejected}. Resume writing.")
+    return [dict(script, scenes=[dict(scene, content=known[shot_id(script, i)])
+                                 for i, scene in enumerate(script["scenes"])])
+            for script in scripts]
