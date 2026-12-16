@@ -10,7 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 
-from . import footage, gemini, piano, render
+from . import footage, gemini, piano, render, takes
 from .common import pause_marks, read, save
 
 STYLE = Path(__file__).resolve().parents[1] / "examples/reel/style.json"
@@ -117,7 +117,9 @@ def process(root, item, handle, stage):
             raise ValueError(f"Unrelated file at {dest}")
 
 
-def run(root, stage, handle="@Lyrune", ids=()):
+def run(root, stage, handle="@Lyrune", ids=(), take_size=1):
+    if not 1 <= take_size <= 20 or (take_size > 1 and stage != "voice"):
+        raise ValueError("Use --take-size 2 through 20 only with the voice stage")
     items = read(root / "plan.json")
     with (root / ".batch.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -126,6 +128,9 @@ def run(root, stage, handle="@Lyrune", ids=()):
             raise ValueError("Unknown reel ID in selection")
         selected = [item for item in items if not ids or item["id"] in ids]
         stages = STAGES[1:] if stage == "all" else () if stage == "plan" else (stage,)
+        if take_size > 1:
+            takes.run(root, selected, take_size)
+            stages = ()
         for item in selected:
             for part in stages:
                 try:
@@ -143,8 +148,10 @@ def main():
     parser.add_argument("stage", choices=["plan", "all", *STAGES[1:]])
     parser.add_argument("--handle", default="@Lyrune")
     parser.add_argument("--ids", nargs="+", default=[])
+    parser.add_argument("--take-size", type=int, default=1,
+                        help="Group up to 20 short poems per narrator in the voice stage")
     args = parser.parse_args()
-    print(json.dumps(run(args.folder.resolve(), args.stage, args.handle, args.ids)))
+    print(json.dumps(run(args.folder.resolve(), args.stage, args.handle, args.ids, args.take_size)))
 
 
 if __name__ == "__main__":

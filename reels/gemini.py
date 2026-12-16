@@ -73,13 +73,17 @@ def synthesize(lines, voice, direction):
     return decode(chunks[0]["data"])
 
 
-def aligner(lines):
+def aligner(lines, pronunciations=None):
     # Check the local model and dictionary before making any API request.
     from pocketsphinx import Decoder
 
     decoder = Decoder(lm=None, loglevel="ERROR")
     tokens = [word.strip(".,!?;:—“”‘’()[]\"").lower().replace("’", "'")
               for line in lines for word in line.split()]
+    if pronunciations:
+        for token in sorted(set(tokens)):
+            if token in pronunciations and not decoder.lookup_word(token):
+                decoder.add_word(token, pronunciations[token], True)
     missing = sorted({token for token in tokens if not token or not decoder.lookup_word(token)})
     if missing:
         raise ValueError(f"Spell out these words for English alignment: {missing}")

@@ -18,6 +18,22 @@ The first command only validates and writes the private job folders and `reels.j
 
 The catalog includes every planned item with exactly `id`, `title` and `description`. Finished videos appear as `reels/<id>.mp4`. Keep the batch on one filesystem as the video links share storage with job masters. No batch command publishes or pushes files.
 
+### Recording short poems together
+
+When several poems share a delivery, the voice stage can group up to 20 short poems by narrator. This reduces the number of requests. Each group uses one common performance direction with the British voice preset. Pause marks inside each poem still apply. Use the default single recording per poem when individual acting notes are important. Start with a small group and check the recordings before requesting more.
+
+```sh
+python3 -m reels.batch "$BATCH" voice --take-size 10
+python3 -m reels.batch "$BATCH" footage
+python3 -m reels.batch "$BATCH" render
+```
+
+Each recording is cached under `$BATCH/takes/` before alignment. Keep the same selection, narrator settings and group size to resume after an interruption. The workflow stops on an HTTP error. The project's billing settings and provider limits still apply.
+
+- To teach the aligner an unfamiliar English word, place its lowercase spelling and space-separated ARPAbet pronunciation in `$BATCH/pronunciations.json`, for example `{"colour": "K AH L ER"}`. Grouped recordings check the vocabulary before sending each request.
+- If a boundary is unclear, listen to the saved `take.wav` alongside `request.json` and `alignment.json` in the reported folder. Save a reviewed pause there as `boundaries.json`, for example `{"example-002": [11.25, 12.4]}`. The two times are the end of the preceding poem and the start of the incoming ID, in seconds from the start of the take. Rerun the same voice command. It reuses the recording and writes `checked.json` with the adjusted word times.
+- Check each poem against its audio, especially the first and last words. Forced alignment can fit the expected words to an imperfect recording. Completed voice folders are preserved.
+
 ## Five poetry reels
 
 [**Download all five reels with sound** · 720p · 103 seconds · 36.3 MB](https://github.com/houssamBensiyed/poetry-shorts-studio/raw/refs/heads/main/preview/five-reels.mp4)
