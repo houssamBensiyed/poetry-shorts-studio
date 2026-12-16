@@ -77,7 +77,7 @@ class StudioTests(unittest.TestCase):
         def run(cmd, **options):
             self.assertEqual(cmd[cmd.index("--model")+1], "gpt-6.3-astra")
             self.assertIn("read-only", cmd)
-            self.assertEqual(options["input"], "test")
+            self.assertEqual(options["input"], "Use no tools.\ntest")
             save(options["cwd"] / "answer.json", {"items": []})
             return subprocess.CompletedProcess(cmd, 0)
         with patch("reels.astra.subprocess.run", side_effect=run):
@@ -85,6 +85,58 @@ class StudioTests(unittest.TestCase):
         with patch("reels.astra.subprocess.run", side_effect=FileNotFoundError):
             with self.assertRaisesRegex(RuntimeError, "gpt-6.3-astra"):
                 astra.write("test")
+
+    @patch.object(astra, "write", side_effect=AssertionError("Unexpected CLI call"))
+    def test_cloud_handoff_resumes_and_blocks_other_stages(self, cli):
+        self.config(count=2, writer_group=1)
+        first = self.stage("write-cloud")
+        self.assertEqual(first["stage"], "waiting_for_astra")
+        self.assertEqual(first["model"], "gpt-6.3-astra")
+        self.assertEqual(first["agent"], "astra_writer")
+        self.assertEqual(first, self.stage("write-cloud"))
+        self.assertNotIn("prompt", first)
+        for stage in ("write", "run"):
+            with self.assertRaisesRegex(ValueError, "write-cloud"):
+                self.stage(stage)
+        packet = read(first["request"])
+        self.assertEqual(packet["schema"], astra.GROUP)
+        self.assertEqual(packet["model"], astra.MODEL)
+        self.assertTrue(Path(first["answer"]).is_relative_to(self.root))
+        save(first["answer"], fixture(packet["prompt"]))
+        second = self.stage("write-cloud")
+        self.assertNotEqual(first["request"], second["request"])
+        self.assertEqual(second["scripts"], 1)
+        with self.assertRaisesRegex(ValueError, "Finish all Astra"):
+            self.stage("next-images")
+        save(second["answer"], fixture(read(second["request"])["prompt"]))
+        done = self.stage("write-cloud")
+        self.assertTrue(done["writing_complete"])
+        self.assertEqual(done, self.stage("write-cloud"))
+        self.assertEqual(len(self.stage("next-images", limit=4)["requests"]), 4)
+        self.assertEqual(self.stage("run")["stage"], "waiting_for_gpt_image")
+        cli.assert_not_called()
+
+    def test_cloud_validation_and_repair(self):
+        self.config(count=2)
+        pending = self.stage("write-cloud")
+        answer = Path(pending["answer"])
+        answer.write_text("{")
+        with self.assertRaisesRegex(ValueError, "repair"):
+            self.stage("write-cloud")
+        save(answer, {"items": ["malformed"]})
+        with self.assertRaisesRegex(ValueError, "repair"):
+            self.stage("write-cloud")
+        items = fixture(read(pending["request"])["prompt"])
+        items["items"][1]["title"] = items["items"][0]["title"]
+        save(answer, items)
+        with self.assertRaisesRegex(ValueError, "Duplicate title"):
+            self.stage("write-cloud")
+        retry = self.stage("write-cloud")
+        self.assertEqual(retry["scripts"], 1)
+        reply = fixture(read(retry["request"])["prompt"])
+        self.assertEqual([item["id"] for item in reply["items"]], ["REEL-002"])
+        save(retry["answer"], reply)
+        self.assertTrue(self.stage("write-cloud")["writing_complete"])
 
     def test_270_both_formats_and_all_prompts(self):
         for example in ("reels", "long"):
@@ -178,6 +230,15 @@ class StudioTests(unittest.TestCase):
             self.assertTrue(self.stage("write", limit=1)["writing_complete"])
             self.assertEqual(writer.call_count, 3)
         self.assertEqual(len(read(self.root / "image-prompts.json")), 80)
+        original = self.root
+        self.root = self.parent / "cloud"
+        self.config(format="long", duration_seconds=1200, shot_seconds=15)
+        for _ in range(3):
+            pending = self.stage("write-cloud")
+            packet = read(pending["request"])
+            save(pending["answer"], section(packet["prompt"], packet["schema"]))
+        self.assertTrue(self.stage("write-cloud")["writing_complete"])
+        self.assertEqual(read(original / "image-prompts.json"), read(self.root / "image-prompts.json"))
 
     def test_prior_images_are_indexed_before_run(self):
         old = self.parent / "old"

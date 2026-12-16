@@ -13,18 +13,19 @@ Create one private production per format and duration. The examples below are ed
 
 ## Prepare
 
-Use Python 3.10+, FFmpeg with libass and libx264, ffprobe, Liberation Mono Bold Italic and a signed-in Codex CLI with access to `gpt-6.3-astra`. The optional pop caption style uses Open Sans Bold. Work from this checkout. The Gemini path uses English alignment. Supply a Gemini project with the required billing tier and access to Gemini 3.8 Flash TTS. The provider controls billing and model availability.
+Use Python 3.10+, FFmpeg with libass and libx264, ffprobe and Liberation Mono Bold Italic. The optional pop caption style uses Open Sans Bold. Work from this checkout. The Gemini path uses English alignment. Supply a Gemini project with the required billing tier and access to Gemini 3.8 Flash TTS for narration. The provider controls billing and model availability.
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 python3 -m pip install -r requirements.txt
-codex login status
 BATCH="$(mktemp -d ../production-XXXXXXXX)"
 cp examples/channels/reels.json "$BATCH/brief.json"
 # Edit brief.json before the first write.
 python3 -m reels.studio "$BATCH" estimate
 ```
 
-The estimate reads the brief locally. It includes writer requests, image slots, total duration, free disk space and approximate video storage at the rate cap. Record the actual batch path for resuming. A new batch defaults to 270 items. Set `count` to 1 or 2 for an inexpensive test.
+Reuse the virtual environment once installed. In a fresh shell, activate it again and restore the absolute `BATCH` path. The estimate reads the brief locally. It includes writer requests, image slots, total duration, free disk space and approximate video storage at the rate cap. Record the actual batch path for resuming. A new batch defaults to 270 items. Set `count` to 1 or 2 for an inexpensive test. A cloud workspace can run out of disk or expire. Keep private checkpoints on persistent storage before moving to another workspace.
 
 | Setting | Meaning |
 | --- | --- |
@@ -40,14 +41,35 @@ The estimate reads the brief locally. It includes writer requests, image slots, 
 
 ## Write the entire batch
 
+### Codex Web
+
+The active model runs the following command from the checkout. The user can request the production in ordinary language.
+
 ```bash
+python3 -m reels.studio "$BATCH" write-cloud
+```
+
+On `waiting_for_astra`, the orchestrator follows [AGENTS.md](AGENTS.md) to launch [astra_writer](.codex/agents/astra_writer.toml) or select the same model explicitly where named roles are unavailable. The command prepares the request. Codex performs the delegation. A shell by itself will wait for an answer on disk.
+
+Each request has its own private `astra/<hash>/request.json` containing a prompt and JSON schema. Only the delegated writer should save `answer.json` beside it. Run `write-cloud` again to validate and advance. The same command resumes after interruptions and leaves completed scripts and long-form sections in place. The model selection comes from Codex. An answer file alone cannot authenticate its author.
+
+For a writing-only test, stop when the command returns `"writing_complete": true`. For production, start `next-images` after that point. A missing model or a missing shared folder blocks cloud writing. No additional Codex login or OpenAI API key is needed for this route.
+
+### Standalone CLI
+
+For a shell-driven production, use an authenticated Codex CLI with access to `gpt-6.3-astra`.
+
+```bash
+codex login status
 python3 -m reels.studio "$BATCH" write
 python3 -m reels.studio "$BATCH" status
 ```
 
-The orchestrator starts short-lived, read-only Codex sessions pinned to GPT-6.3 Astra. Only the brief, IDs, short continuity context and output schema travel to the writer. The writer supplies narration, titles, descriptions, casting, performance notes, music choices and all scene prompts. The studio inserts those prompts into the fixed style template. It checks the shot counts, word budget, titles, scripts and normalised prompt text. A failed group preserves its valid siblings. If Astra is unavailable, writing stops.
+This starts short-lived, read-only Codex sessions pinned to GPT-6.3 Astra. Use `write --limit 1` to bound one invocation to a single writer call. Rerun without the limit to finish.
 
-Use `write --limit 1` to bound one invocation to a single writer call. Rerun without the limit to finish. A completed production plan contains `writing/`, optional `outlines/`, `plan.json`, `image-prompts.json`, `written.json` and the posting metadata in `reels.json`. Freeze the brief, references and repository path after starting. Keep new revisions in fresh directories. Verify factual claims against sources before generating art.
+### Shared checks
+
+The writer supplies narration, titles, descriptions, casting, performance notes, music choices and all scene prompts. The studio inserts those prompts into the fixed style template. It checks the shot counts, word budget, titles, scripts and normalised prompt text. A completed production plan contains `writing/`, optional `outlines/`, `plan.json`, `image-prompts.json`, `written.json` and the posting metadata in `reels.json`. Freeze the brief, references and repository path after starting. Keep new revisions in fresh directories. Verify factual claims against sources before generating art.
 
 ## Generate separate images
 
@@ -68,7 +90,7 @@ For authorised API production, set `image_source` to `api` before writing and su
 
 The studio saves individual PNGs and matching prompt receipts under `images/<video-id>/`. It compares file and pixel hashes, then checks perceptual hashes of normal and mirrored compositions. It rejects a match within five bits of the 63-bit fingerprint. A shared `.studio-*.sqlite3` file beside sibling batches records fingerprints by channel handle. Keep it with the private batches. On a rejected result, regenerate only the pending shot. Neither a renamed file nor a deliberate horizontal flip is a new scene. Similar subjects can evade the test, and distinct images can occasionally match. Review the artwork. No automated check can guarantee platform reach or monetisation.
 
-## Finish locally
+## Finish in the workspace
 
 Supply `GEMINI_API_KEY` through the environment. Gemini readings longer than 300 words are split at scene boundaries. Raw recordings are cached before alignment. Put extra PocketSphinx pronunciations in `pronunciations.json` in the private production directory. The original audio and images are retained for recovery.
 

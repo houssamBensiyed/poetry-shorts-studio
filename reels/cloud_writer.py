@@ -1,0 +1,61 @@
+"""Exchange one bounded writing request at a time with a native Codex agent."""
+from . import astra, batch, planning
+from .common import read
+
+
+class AwaitingAstra(Exception):
+    """Pause the planner and release the batch lock while the agent writes."""
+
+
+def check_shape(value, schema, path="answer"):
+    """Enforce the JSON shapes used in astra.py without CLI structured output."""
+    kind = schema["type"]
+    if kind == "object":
+        fields = schema["properties"]
+        if not isinstance(value, dict) or set(value) != set(fields):
+            raise ValueError(f"{path} needs exactly {', '.join(fields)}")
+        for key, field in fields.items():
+            check_shape(value[key], field, f"{path}.{key}")
+    elif kind == "array":
+        if not isinstance(value, list):
+            raise ValueError(f"{path} must be an array")
+        for index, item in enumerate(value):
+            check_shape(item, schema["items"], f"{path}[{index}]")
+    elif kind != "string" or not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{path} needs nonempty text")
+    elif "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{path} must be one of {schema['enum']}")
+
+
+def advance(root, cfg):
+    """Import saved replies. Expose paths only, keeping the script out of the parent chat."""
+    last_request = None
+
+    def request(prompt, schema=astra.GROUP):
+        nonlocal last_request
+        packet = {"model": astra.MODEL, "prompt": prompt, "schema": schema}
+        folder = root / "astra" / planning.signature(packet)
+        folder.mkdir(parents=True, exist_ok=True)
+        source, answer = folder / "request.json", folder / "answer.json"
+        batch.write_once(source, packet)
+        if not answer.is_file():
+            raise AwaitingAstra(source)
+        if answer.is_symlink():
+            raise ValueError("Expected a regular Astra answer file")
+        last_request = source
+        result = read(answer)
+        check_shape(result, schema)
+        return result
+
+    try:
+        planning.write(root, cfg, writer=request)
+    except AwaitingAstra as pending:
+        source = pending.args[0]
+        return {"stage": "waiting_for_astra", "model": astra.MODEL, "agent": "astra_writer",
+                "request": str(source), "answer": str(source.with_name("answer.json"))}
+    except ValueError as exc:
+        if last_request is None:
+            raise
+        raise ValueError(f"{exc} Last request was {last_request}. Resume write-cloud. "
+                         "If still rejected, have Astra repair the answer.") from exc
+    return {"stage": "writing_complete"}

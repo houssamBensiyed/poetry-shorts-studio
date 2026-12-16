@@ -1,4 +1,4 @@
-"""The only writer. Use the operator's Codex login and a structured, read-only run."""
+"""Shared Astra model and schemas, plus the optional Codex CLI transport."""
 import json
 from pathlib import Path
 import subprocess
@@ -35,7 +35,7 @@ def write(prompt, schema=GROUP):
                "-c", 'model_reasoning_effort="low"', "--skip-git-repo-check", "--output-schema", "schema.json",
                "--output-last-message", "answer.json", "-"]
         try:
-            result = subprocess.run(cmd, input=prompt, cwd=folder, text=True,
+            result = subprocess.run(cmd, input="Use no tools.\n" + prompt, cwd=folder, text=True,
                                     capture_output=True, timeout=1800)
         except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
             raise RuntimeError(f"Could not run {MODEL}. Check codex exec and your Codex login.") from exc

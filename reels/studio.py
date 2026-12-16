@@ -10,10 +10,10 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 
-from . import artwork, batch, narration, planning, render
+from . import artwork, batch, cloud_writer, narration, planning, render
 from .common import read, save
 
-STAGES = ("estimate", "remember", "write", "next-images", "accept-image", "images", "voice", "render",
+STAGES = ("estimate", "remember", "write-cloud", "write", "next-images", "accept-image", "images", "voice", "render",
           "verify", "status", "run")
 
 
@@ -95,10 +95,15 @@ def execute(root, stage, *, limit=None, ids=(), shot=None, file=None):
             if (root / "images").exists():
                 raise ValueError("Index previous artwork before generating new images")
             return artwork.remember(root, cfg, file)
-        if stage in ("write", "run"):
+        if stage in ("write-cloud", "write", "run"):
             if not (root / "profile.json").exists() and (root / "plan.json").exists():
                 raise ValueError("An unrelated plan exists. Use a fresh batch directory.")
             batch.write_once(root / "profile.json", cfg)
+            if stage == "write-cloud":
+                progress = cloud_writer.advance(root, cfg)
+                return {**progress, **status(root, cfg)}
+            if (root / "astra").exists() and not (root / "written.json").exists():
+                raise ValueError("Resume the native Astra agent with write-cloud first")
             planning.write(root, cfg, limit)
             if stage == "write":
                 return status(root, cfg)

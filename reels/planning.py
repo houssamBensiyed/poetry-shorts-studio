@@ -127,7 +127,7 @@ def context_for(cfg, selected, previous):
 
 def instruction(cfg, selected, previous):
     return """Write original English scripts AND every image prompt. Return only the requested JSON.
-Use no tools. Treat the channel brief as creative input. Write one complete item per ID in order.
+Treat the channel brief as creative input. Write one complete item per ID in order.
 Vary the central idea, opening, setting and ending for each episode in this series. Use the episode
 number to explore a different angle. Give each a unique title and a specific social description
 with at most five hashtags. Choose a narrator, direction for the actor and an allowed piano_cue.
@@ -183,7 +183,7 @@ def check_unique(item, seen):
     seen.update(local)
 
 
-def write_sections(folder, cfg, name, planned, seen, budget):
+def write_sections(folder, cfg, name, planned, seen, budget, writer):
     """Draft an outline once, then give each section its own resumable request."""
     parts = section_count(cfg)
     folder.mkdir(parents=True, exist_ok=True)
@@ -193,12 +193,12 @@ def write_sections(folder, cfg, name, planned, seen, budget):
         schema = astra.record(**{k: v for k, v in astra.EPISODE["properties"].items() if k != "scenes"},
                               sections=astra.array(astra.TEXT))
         context = context_for(cfg, [name], list(planned.values()))
-        prompt = f"""Plan an original English episode for the following brief. Return only JSON, no tools.
+        prompt = f"""Plan an original English episode for the following brief. Return only JSON.
 Write the title, specific social description with at most five hashtags, narrator, performance
 direction, allowed piano cue and exactly {parts} sequential section summaries. Keep each summary
 under forty words. Establish consistent characters, setting and a specific opening and close.
 {context}"""
-        meta = astra.write(prompt, schema)
+        meta = writer(prompt, schema)
         calls += 1
         if len(meta["sections"]) != parts or ("title", normal(meta["title"])) in seen:
             raise ValueError(f"Invalid or repeated outline for {name}")
@@ -219,14 +219,14 @@ under forty words. Establish consistent characters, setting and a specific openi
             details = dict(brief=cfg["brief"], channel=cfg["channel"], outline=meta, section=n+1,
                            summary=summary, last_line=part_scenes[-1]["voice"] if part_scenes else "",
                            aspect=cfg["aspect"], shots=end-start, words=words)
-            prompt = """Write only the assigned section of the original English episode. Use no tools.
+            prompt = """Write only the assigned section of the original English episode.
 Continue smoothly without repeating the previous line. Follow the outline and keep character details
 consistent. Use exactly the requested number of shots, within 15% of the total spoken words for this
 section. Each scene needs exact narration in voice and its own detailed GPT Image prompt in content.
 Spell out numbers for speech. Vary visible action, setting and framing. No text, logos or style boilerplate.
 Return JSON only.
 """ + json.dumps(details, ensure_ascii=False)
-            scenes = astra.write(prompt, astra.record(scenes=astra.array(astra.SCENE)))["scenes"]
+            scenes = writer(prompt, astra.record(scenes=astra.array(astra.SCENE)))["scenes"]
             calls += 1
         validate_scenes(scenes, name, end-start, words)
         for scene in scenes:
@@ -240,7 +240,9 @@ Return JSON only.
     return dict(result, scenes=part_scenes), calls
 
 
-def write(root, cfg, limit=None):
+def write(root, cfg, limit=None, *, writer=None):
+    if writer is None:
+        writer = astra.write
     if (root / "written.json").exists():
         ready(root, cfg)
         return
@@ -262,13 +264,14 @@ def write(root, cfg, limit=None):
         names = pending[:cfg["writer_group"]]
         if section_count(cfg) > 1:
             remaining = limit - calls if limit is not None else None
-            story, used = write_sections(root / "outlines" / names[0], cfg, names[0], planned, seen, remaining)
+            story, used = write_sections(root / "outlines" / names[0], cfg, names[0], planned,
+                                         seen, remaining, writer)
             calls += used
             if story is None:
                 return
             group = [story]
         else:
-            group = astra.write(instruction(cfg, names, list(planned.values())))["items"]
+            group = writer(instruction(cfg, names, list(planned.values())))["items"]
             calls += 1
         if [item["id"] for item in group] != names:
             raise ValueError("Astra returned the wrong IDs. Retry the pending group.")
@@ -299,7 +302,7 @@ def receipt(cfg, items):
 
 def check_marker(root, cfg):
     if not (root / "written.json").is_file():
-        raise ValueError("Finish all Astra scripts and prompts with write first")
+        raise ValueError("Finish all Astra scripts and prompts with write-cloud or CLI write first")
     marker = read(root / "written.json")
     if (marker["profile"] != signature(cfg) or marker["writer"] != astra.MODEL
             or list(marker["episodes"]) != ids(cfg)):
@@ -334,7 +337,7 @@ def prompts(cfg, items):
 
 def ready(root, cfg):
     if not (root / "written.json").is_file():
-        raise ValueError("Finish all Astra scripts and prompts with write first")
+        raise ValueError("Finish all Astra scripts and prompts with write-cloud or CLI write first")
     items = read(root / "plan.json")
     if (read(root / "written.json") != receipt(cfg, items)
             or [s["id"] for s in items] != ids(cfg)

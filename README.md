@@ -2,6 +2,14 @@
 
 Produce private batches of vertical reels or landscape videos for a channel and duration you choose. GPT-6.3 Astra writes the scripts and image prompts first. GPT Image illustrates the finished plan. Codex manages the saved images, narration, captions, music and FFmpeg exports.
 
+## Codex Web
+
+Open this repository on `main` in Codex Web. Try a small writing check first.
+
+> Plan one 15-second reel for @Lyrune about a small act of love. Delegate the script and all four scene prompts to GPT-6.3 Astra. Stop before generating images or audio.
+
+[AGENTS.md](AGENTS.md) directs your current model to delegate to [astra_writer](.codex/agents/astra_writer.toml). The [cloud writing stage](STUDIO.md#codex-web) passes private request and answer files between agents. It uses native Codex delegation without a second CLI login. The environment must offer GPT-6.3 Astra as a subagent and a shared writable folder.
+
 ## Start a new channel batch
 
 Follow the **[production guide](STUDIO.md)** or give Codex a channel, topic, format, count and duration. Use the [15-second reel example](examples/channels/reels.json) or the [10-minute landscape example](examples/channels/long.json). Both default to 270 videos. Each scene gets a separate image, with duplicate checks across sibling productions of the same channel.
